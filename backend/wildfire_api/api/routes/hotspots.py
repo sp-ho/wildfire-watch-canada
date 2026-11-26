@@ -2,8 +2,8 @@ import requests
 
 from fastapi import APIRouter, HTTPException
 
-from backend.wildfire_api.services.firms_service import (
-    get_fire_hotspots,
+from backend.wildfire_api.services.dashboard_data_service import (
+    get_dashboard_snapshot,
 )
 
 router = APIRouter()
@@ -12,7 +12,8 @@ router = APIRouter()
 @router.get("/")
 def list_fire_hotspots():
     try:
-        return get_fire_hotspots()
+        snapshot = get_dashboard_snapshot()
+        return snapshot.hotspots
 
     except requests.RequestException as error:
         raise HTTPException(

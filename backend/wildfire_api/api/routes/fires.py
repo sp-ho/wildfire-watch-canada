@@ -1,13 +1,13 @@
 
 from fastapi import APIRouter
 
-from backend.wildfire_api.services.wildfire_service import (
-    get_active_fires,
+from backend.wildfire_api.services.dashboard_data_service import (
+    get_dashboard_snapshot,
 )
 
 router = APIRouter()
 
-
 @router.get("/")
-def list_active_fires():
-    return get_active_fires()
+def get_fires():
+    snapshot = get_dashboard_snapshot()
+    return snapshot.fires

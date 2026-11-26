@@ -7,6 +7,9 @@ from backend.wildfire_api.api.routes import (
     fires,
     health,
     hotspots,
+    hotspot_clusters,
+    analytics,
+    refresh
 )
 
 app = FastAPI(
@@ -31,4 +34,22 @@ app.include_router(
     hotspots.router,
     prefix="/api/v1/hotspots",
     tags=["Satellite Hotspots"],
+)
+
+app.include_router(
+    hotspot_clusters.router,
+    prefix="/api/v1/hotspots/clusters",
+    tags=["Hotspot Clusters"],
+)
+
+app.include_router(
+    analytics.router,
+    prefix="/api/v1/analytics",
+    tags=["Analytics"],
+)
+
+app.include_router(
+    refresh.router,
+    prefix="/api/v1/refresh",
+    tags=["Refresh"],
 )

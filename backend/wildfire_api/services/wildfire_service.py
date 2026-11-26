@@ -97,27 +97,3 @@ def get_active_fires() -> list[Wildfire]:
         fires.append(fire)
 
     return fires
-
-
-# from backend.wildfire_api.models.fire import Wildfire
-
-
-# def get_active_fires() -> list[Wildfire]:
-#     """
-#     Retrieve and normalize active wildfire data.
-
-#     CWFIS integration will be added in a later step.
-#     """
-
-#     return [
-#         Wildfire(
-#             fire_id="demo-001",
-#             name="Demo Wildfire",
-#             latitude=56.0,
-#             longitude=-123.0,
-#             province="British Columbia",
-#             status="Demo",
-#             area_hectares=None,
-#             source="Demo data",
-#         )
-#     ]
