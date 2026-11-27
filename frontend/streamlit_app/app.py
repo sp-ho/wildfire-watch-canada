@@ -5,19 +5,66 @@ import pydeck as pdk
 import requests
 import streamlit as st
 
-API_BASE_URL = os.getenv(
-    "WILDFIRE_API_URL",
-    "http://localhost:8000",
+from frontend.streamlit_app.styles import apply_custom_styles
+from frontend.streamlit_app.components.metric_card import (
+    render_metric_card,
 )
+
+def get_status_indicator(status):
+    status = str(status).strip().lower()
+
+    if status in ("success", "connected", "ok"):
+        return "🟢"
+
+    if status in ("unknown", "unavailable", ""):
+        return "⚪"
+
+    return "🔴"
 
 st.set_page_config(
     page_title="Wildfire Watch Canada",
     page_icon="🔥",
     layout="wide",
+    initial_sidebar_state="expanded",
 )
 
-st.title("🔥 Wildfire Watch Canada")
-st.caption("Canadian wildfire monitoring and intelligence")
+apply_custom_styles()
+
+API_BASE_URL = os.getenv(
+    "WILDFIRE_API_URL",
+    "http://localhost:8000",
+)
+
+st.markdown(
+    """
+    <div class="main-title">
+        🔥 Wildfire Watch Canada
+    </div>
+    <div class="subtitle">
+        Canadian Wildfire Intelligence & Satellite Monitoring
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+
+with st.sidebar:
+
+    st.markdown("## 🔥 Wildfire Watch")
+
+    st.caption("CANADA MONITORING PLATFORM")
+
+    st.divider()
+
+    st.markdown("### Dashboard")
+
+    st.markdown(
+        "Monitor active fires, satellite observations "
+        "and hotspot activity."
+    )
+
+    st.divider()
+
 
 def refresh_backend_data():
     response = requests.post(
@@ -26,25 +73,6 @@ def refresh_backend_data():
     )
     response.raise_for_status()
     return response.json()
-
-if st.button("Refresh Data", type="primary"):
-    try:
-        with st.spinner("Refreshing wildfire data..."):
-            refresh_result = refresh_backend_data()
-
-            # Clear cached API responses in Streamlit
-            st.cache_data.clear()
-
-        st.success(
-            f"Data refreshed successfully. "
-            f"Retrieved {refresh_result['hotspot_observation_count']} "
-            f"satellite observations."
-        )
-
-        st.rerun()
-
-    except requests.RequestException as error:
-        st.error(f"Unable to refresh wildfire data: {error}")
 
 # --------------------------------------------------
 # API data retrieval
@@ -121,6 +149,62 @@ except requests.RequestException as error:
 
 
 # --------------------------------------------------
+# Sidebar data source status
+# --------------------------------------------------
+
+with st.sidebar:
+
+    st.markdown("### Data Sources")
+
+    if analytics:
+
+        cwfis_status = str(
+            analytics.get("cwfis_status") or "Unknown"
+        )
+
+        firms_status = str(
+            analytics.get("firms_status") or "Unknown"
+        )
+
+        st.caption(
+            f"{get_status_indicator(cwfis_status)} "
+            f"CWFIS — {cwfis_status}"
+        )
+
+        st.caption(
+            f"{get_status_indicator(firms_status)} "
+            f"NASA FIRMS — {firms_status}"
+        )
+
+    else:
+        st.caption("⚪ CWFIS — Status unavailable")
+        st.caption("⚪ NASA FIRMS — Status unavailable")
+
+    if st.button(
+            "🔄 Refresh Data",
+            type="primary",
+            use_container_width=True,
+    ):
+        try:
+            with st.spinner("Refreshing wildfire data..."):
+                refresh_result = refresh_backend_data()
+                st.cache_data.clear()
+
+            st.success(
+                f"Data refreshed successfully. "
+                f"Retrieved {refresh_result['hotspot_observation_count']} "
+                f"satellite observations."
+            )
+
+            st.rerun()
+
+        except requests.RequestException as error:
+            st.error(f"Unable to refresh wildfire data: {error}")
+
+    st.caption("Wildfire Watch Canada")
+
+
+# --------------------------------------------------
 # Hotspot cluster filters
 # --------------------------------------------------
 
@@ -129,6 +213,7 @@ st.subheader("Hotspot filters")
 filtered_cluster_df = cluster_df.copy()
 
 if not cluster_df.empty:
+
     # Acquisition date filter
     available_dates = sorted(
         cluster_df["acquisition_date"].dropna().unique(),
@@ -140,6 +225,7 @@ if not cluster_df.empty:
     selected_date = st.selectbox(
         "Acquisition date",
         options=date_options,
+        key="hotspot_acquisition_date",
     )
 
     if selected_date != "All dates":
@@ -148,33 +234,47 @@ if not cluster_df.empty:
         ]
 
     # Minimum cluster size filter
-    max_cluster_size = int(
-        cluster_df["hotspot_count"].max()
-    )
+    valid_cluster_sizes = cluster_df["hotspot_count"].dropna()
 
-    minimum_cluster_size = st.slider(
-        "Minimum observations per cluster",
-        min_value=1,
-        max_value=max(1, max_cluster_size),
-        value=1,
-    )
+    if not valid_cluster_sizes.empty:
 
-    filtered_cluster_df = filtered_cluster_df[
-        filtered_cluster_df["hotspot_count"]
-        >= minimum_cluster_size
-    ]
+        max_cluster_size = int(valid_cluster_sizes.max())
+
+        minimum_cluster_size = st.slider(
+            "Minimum observations per cluster",
+            min_value=1,
+            max_value=max(1, max_cluster_size),
+            value=1,
+            key="hotspot_minimum_cluster_size",
+        )
+
+        filtered_cluster_df = filtered_cluster_df[
+            filtered_cluster_df["hotspot_count"]
+            >= minimum_cluster_size
+        ]
 
     st.caption(
         f"Showing {len(filtered_cluster_df)} of "
         f"{len(cluster_df)} clusters"
     )
+
 else:
     st.info("No hotspot clusters are available to filter.")
 
 
 # --------------------------------------------------
-# Dashboard metrics
+# Dashboard metrics & KPI Cards
 # --------------------------------------------------
+
+# Calculate metrics from filtered cluster data
+
+filtered_cluster_count = len(filtered_cluster_df)
+
+filtered_observation_count = (
+    int(filtered_cluster_df["hotspot_count"].sum())
+    if not filtered_cluster_df.empty
+    else 0
+)
 
 largest_cluster = (
     int(filtered_cluster_df["hotspot_count"].max())
@@ -182,84 +282,71 @@ largest_cluster = (
     else 0
 )
 
-highest_frp = (
+# Active fires remain independent of hotspot filters
+active_fire_count = (
+    analytics.get("active_fire_count", len(fire_df))
+    if analytics
+    else len(fire_df)
+)
+
+# Display KPI cards
+
+col1, col2, col3, col4 = st.columns(4)
+
+with col1:
+    render_metric_card(
+        label="Active Fires",
+        value=f"{active_fire_count:,}",
+        description="Reported by CWFIS",
+        icon="🔥",
+    )
+
+with col2:
+    render_metric_card(
+        label="Satellite Observations",
+        value=f"{filtered_observation_count:,}",
+        description="Within filtered clusters",
+        icon="🛰️",
+    )
+
+with col3:
+    render_metric_card(
+        label="Hotspot Clusters",
+        value=f"{filtered_cluster_count:,}",
+        description="After applying filters",
+        icon="📍",
+    )
+
+with col4:
+    render_metric_card(
+        label="Largest Cluster",
+        value=f"{largest_cluster:,}",
+        description="Observations in one cluster",
+        icon="📡",
+    )
+
+# Display backend-wide FRP information separately
+
+# Filtered Fire Radiative Power
+
+filtered_highest_frp = (
     float(filtered_cluster_df["max_frp"].max())
     if (
         not filtered_cluster_df.empty
         and filtered_cluster_df["max_frp"].notna().any()
     )
-    else 0.0
+    else None
 )
 
-col1, col2, col3, col4, col5 = st.columns(5)
+if filtered_highest_frp is not None:
 
-col1.metric("Reported active fires", len(fire_df))
-col2.metric("Satellite observations", len(hotspot_df))
-col3.metric("Clusters shown", len(filtered_cluster_df))
-col4.metric("Largest cluster shown", largest_cluster)
-col5.metric("Highest FRP shown", f"{highest_frp:.2f}")
-
-
-# --------------------------------------------------
-# Analytics summary
-# --------------------------------------------------
-
-st.subheader("Wildfire Analytics")
-
-if analytics:
-    generated_at = analytics.get("generated_at")
-
-    if generated_at:
-        st.caption(
-            f"Analytics generated at: {generated_at}"
-        )
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric(
-        "Backend active fire count",
-        analytics.get("active_fire_count", 0),
+    st.caption(
+        f"Highest FRP in filtered clusters: "
+        f"{filtered_highest_frp:.2f} MW"
     )
+else:
+    st.caption("No FRP data available for the selected filters.")
 
-    col2.metric(
-        "Backend hotspot observations",
-        analytics.get("hotspot_observation_count", 0),
-    )
-
-    col3.metric(
-        "Backend hotspot clusters",
-        analytics.get("hotspot_cluster_count", 0),
-    )
-
-st.subheader("Data Source Status")
-
-status_col1, status_col2 = st.columns(2)
-
-with status_col1:
-    st.markdown("**CWFIS — Active Fires**")
-
-    if analytics:
-        st.success("Connected")
-
-        cwfis_time = analytics.get("cwfis_fetched_at")
-        if cwfis_time:
-            st.caption(f"Last retrieved: {cwfis_time}")
-
-    else:
-        st.warning("Status unavailable")
-
-with status_col2:
-    st.markdown("**NASA FIRMS — Satellite Hotspots**")
-
-    if analytics:
-        st.success("Connected")
-
-        firms_time = analytics.get("firms_fetched_at")
-        if firms_time:
-            st.caption(f"Last retrieved: {firms_time}")
-
-    else:
-        st.warning("Status unavailable")
 
 # --------------------------------------------------
 # Daily hotspot trend
@@ -311,35 +398,168 @@ with col2:
 
 
 # --------------------------------------------------
+# Prepare normalized map data
+# --------------------------------------------------
+
+cwfis_map_df = pd.DataFrame()
+firms_map_df = pd.DataFrame()
+
+# CWFIS wildfire records
+
+if not fire_df.empty:
+    cwfis_map_df = fire_df.copy()
+
+    cwfis_map_df["map_source"] = "CWFIS"
+
+    cwfis_map_df["map_title"] = (
+        "Fire ID: "
+        + cwfis_map_df["fire_id"].fillna("Not available").astype(str)
+    )
+
+    cwfis_map_df["map_details"] = (
+        "Reported fire area: "
+        + pd.to_numeric(
+            cwfis_map_df["area_hectares"],
+            errors="coerce",
+        ).map(
+            lambda x: f"{x:,.2f} hectares"
+            if pd.notna(x)
+            else "Not available"
+        )
+    )
+
+    cwfis_map_df["map_metric"] = (
+        "Data source: "
+        + cwfis_map_df["source"].fillna("CWFIS").astype(str)
+    )
+
+
+# NASA FIRMS hotspot clusters
+if not filtered_cluster_df.empty:
+    firms_map_df = filtered_cluster_df.copy()
+
+    firms_map_df["map_source"] = "NASA FIRMS"
+    firms_map_df["map_title"] = (
+        "Hotspot Cluster "
+        + firms_map_df["cluster_id"].fillna("Unknown").astype(str)
+    )
+
+    firms_map_df["map_details"] = (
+        "Acquisition date: "
+        + firms_map_df["acquisition_date"].fillna("Not available").astype(str)
+        + " | Observations: "
+        + firms_map_df["hotspot_count"].fillna(0).astype(str)
+    )
+
+    firms_map_df["map_metric"] = (
+        "Maximum FRP: "
+        + pd.to_numeric(
+            firms_map_df["max_frp"],
+            errors="coerce",
+        ).map(
+            lambda x: f"{x:.2f} MW" if pd.notna(x) else "Not available"
+        )
+    )
+
+
+# --------------------------------------------------
 # Build map layers
 # --------------------------------------------------
 
 layers = []
 
-if show_cwfis and not fire_df.empty:
+if show_cwfis and not cwfis_map_df.empty:
     layers.append(
         pdk.Layer(
             "ScatterplotLayer",
-            data=fire_df,
+            data=cwfis_map_df,
             get_position="[longitude, latitude]",
-            get_radius=5000,
-            get_fill_color=[220, 50, 50, 180],
+            get_radius=6000,
+            get_fill_color=[239, 68, 68, 220],
+            get_line_color=[255, 255, 255, 200],
+            line_width_min_pixels=1,
+            stroked=True,
             pickable=True,
             auto_highlight=True,
         )
     )
 
-if show_firms and not filtered_cluster_df.empty:
+if show_firms and not firms_map_df.empty:
     layers.append(
         pdk.Layer(
             "ScatterplotLayer",
-            data=filtered_cluster_df,
+            data=firms_map_df,
             get_position="[longitude, latitude]",
             get_radius="2000 + hotspot_count * 500",
-            get_fill_color=[255, 145, 0, 180],
+            get_fill_color=[249, 115, 22, 200],
+            get_line_color=[255, 220, 150, 220],
+            line_width_min_pixels=1,
+            stroked=True,
             pickable=True,
             auto_highlight=True,
         )
+    )
+
+# --------------------------------------------------
+# Map legend
+# --------------------------------------------------
+
+legend_items = []
+
+if show_cwfis and not cwfis_map_df.empty:
+    legend_items.append(
+        """
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="
+                display:inline-block;
+                width:12px;
+                height:12px;
+                min-width:12px;
+                border-radius:50%;
+                background-color:#EF4444;
+            "></span>
+            <span>CWFIS — Reported Wildfires</span>
+        </div>
+        """
+    )
+
+if show_firms and not firms_map_df.empty:
+    legend_items.append(
+        """
+        <div style="display:flex; align-items:center; gap:8px;">
+            <span style="
+                display:inline-block;
+                width:12px;
+                height:12px;
+                min-width:12px;
+                border-radius:50%;
+                background-color:#F97316;
+            "></span>
+            <span>NASA FIRMS — Satellite Hotspot Clusters</span>
+        </div>
+        """
+    )
+
+if legend_items:
+    st.markdown(
+        f"""
+        <div style="
+            display:flex;
+            flex-wrap:wrap;
+            align-items:center;
+            gap:20px;
+            padding:12px 16px;
+            margin-bottom:12px;
+            background-color:#1E293B;
+            border:1px solid #475569;
+            border-radius:8px;
+            color:#E2E8F0;
+            font-size:13px;
+        ">
+            {''.join(legend_items)}
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
 
@@ -347,7 +567,7 @@ if show_firms and not filtered_cluster_df.empty:
 # Display map
 # --------------------------------------------------
 
-st.subheader("Wildfire locations across Canada")
+# st.subheader("Wildfire locations across Canada")
 
 view_state = pdk.ViewState(
     latitude=56,
@@ -359,27 +579,45 @@ view_state = pdk.ViewState(
 
 tooltip = {
     "html": """
-        <b>{cluster_id}</b><br/>
-        Acquisition date: {acquisition_date}<br/>
-        Cluster observations: {hotspot_count}<br/>
-        Maximum FRP: {max_frp}<br/>
-        Average FRP: {avg_frp}<br/>
-        Latitude: {latitude}<br/>
-        Longitude: {longitude}
+        <div style="padding: 8px;">
+            <div style="font-size: 13px; font-weight: bold;">
+                {map_source}
+            </div>
+
+            <div style="font-size: 15px; font-weight: bold; margin-top: 5px;">
+                {map_title}
+            </div>
+
+            <div style="margin-top: 8px;">
+                {map_details}
+            </div>
+
+            <div style="margin-top: 5px;">
+                {map_metric}
+            </div>
+
+            <div style="margin-top: 8px; font-size: 11px;">
+                Latitude: {latitude}<br/>
+                Longitude: {longitude}
+            </div>
+        </div>
     """,
     "style": {
-        "backgroundColor": "white",
-        "color": "black",
+        "backgroundColor": "#1E293B",
+        "color": "#F8FAFC",
+        "padding": "10px",
+        "borderRadius": "8px",
     },
 }
-
 
 if layers:
     deck = pdk.Deck(
         layers=layers,
         initial_view_state=view_state,
         tooltip=tooltip,
+        map_style=pdk.map_styles.DARK,
     )
+
 
     st.pydeck_chart(
         deck,
