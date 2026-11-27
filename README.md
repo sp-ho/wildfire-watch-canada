@@ -8,8 +8,9 @@ The application retrieves wildfire data from government and satellite monitoring
 
 The project is designed with a modular backend architecture, keeping data retrieval, processing, API services, and frontend presentation separate. This allows the frontend to evolve independently and creates a foundation for future AI-powered wildfire intelligence capabilities.
 
-![alt text](image.png)
+![Metric](docs/img/wildfire_watch_canada_3.png)
 
+![Map](docs/img/wildfire_watch_canada_4.png)
 
 
 ---
