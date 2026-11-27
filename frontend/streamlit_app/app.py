@@ -9,6 +9,10 @@ from frontend.streamlit_app.styles import apply_custom_styles
 from frontend.streamlit_app.components.metric_card import (
     render_metric_card,
 )
+from frontend.streamlit_app.agent_client import (
+    create_session,
+    send_message,
+)
 
 def get_status_indicator(status):
     status = str(status).strip().lower()
@@ -663,3 +667,422 @@ if show_firms:
             "No clusters match the selected filters."
         )
 
+
+# --------------------------------------------------
+# Floating AI Assistant
+# --------------------------------------------------
+
+def render_floating_ai_assistant():
+
+    # Initialize chat state
+    if "show_ai_assistant" not in st.session_state:
+        st.session_state.show_ai_assistant = False
+
+    if "agent_session_id" not in st.session_state:
+        st.session_state.agent_session_id = None
+
+    if "agent_messages" not in st.session_state:
+        st.session_state.agent_messages = []
+
+    # Floating widget styles
+    st.markdown(
+        """
+        <style>
+        /* Floating AI assistant container */
+        .st-key-ai_float_button {
+            position: fixed !important;
+            right: 26px !important;
+            bottom: 26px !important;
+            z-index: 999999 !important;
+            width: 72px !important;
+            height: 72px !important;
+            background: transparent !important;
+        }
+
+        /* Remove all button backgrounds and borders */
+        .st-key-ai_float_button button,
+        .st-key-ai_float_button button:hover,
+        .st-key-ai_float_button button:focus,
+        .st-key-ai_float_button button:active {
+            width: 72px !important;
+            height: 72px !important;
+            min-height: 72px !important;
+            padding: 0 !important;
+
+            background: transparent !important;
+            background-color: transparent !important;
+            border: none !important;
+            outline: none !important;
+            border-radius: 0 !important;
+            box-shadow: none !important;
+
+            color: transparent !important;
+            font-size: 0 !important;
+            transform: none !important;
+        }
+
+        /* Standalone flame icon */
+        .st-key-ai_float_button button::before {
+            content: "";
+            display: block;
+            width: 54px;
+            height: 54px;
+            margin: auto;
+
+            background-color: #F97316;
+
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M12.96 2.31c.2 3.1-1.47 4.65-2.91 6.1-1.2 1.2-2.3 2.3-2.3 4.2a4.25 4.25 0 0 0 8.5 0c0-.85-.25-1.65-.7-2.32 2.15 1.43 3.45 3.85 3.45 6.46a7 7 0 0 1-14 0c0-3.25 1.35-5.65 3.5-7.95 1.55-1.66 3.45-3.7 4.46-6.49Z'/%3E%3Cpath d='M12 13.5c.95 1.1 1.5 1.9 1.5 3a1.5 1.5 0 0 1-3 0c0-.9.55-2 1.5-3Z'/%3E%3C/svg%3E") center / contain no-repeat;
+
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='white'%3E%3Cpath d='M12.96 2.31c.2 3.1-1.47 4.65-2.91 6.1-1.2 1.2-2.3 2.3-2.3 4.2a4.25 4.25 0 0 0 8.5 0c0-.85-.25-1.65-.7-2.32 2.15 1.43 3.45 3.85 3.45 6.46a7 7 0 0 1-14 0c0-3.25 1.35-5.65 3.5-7.95 1.55-1.66 3.45-3.7 4.46-6.49Z'/%3E%3Cpath d='M12 13.5c.95 1.1 1.5 1.9 1.5 3a1.5 1.5 0 0 1-3 0c0-.9.55-2 1.5-3Z'/%3E%3C/svg%3E") center / contain no-repeat;
+
+            transition: transform 0.2s ease, filter 0.2s ease;
+        }
+
+        /* Subtle hover effect without a background */
+        .st-key-ai_float_button button:hover::before {
+            transform: scale(1.15);
+            filter: drop-shadow(0 0 7px rgba(249, 115, 22, 0.75));
+        }
+
+        /* Mobile positioning */
+        @media (max-width: 600px) {
+            .st-key-ai_float_button {
+                right: 16px !important;
+                bottom: 16px !important;
+            }
+        }
+
+        /* Solid floating chat panel */
+        .st-key-ai_chat_panel {
+            position: fixed !important;
+            right: 26px !important;
+            bottom: 100px !important;
+            width: min(400px, calc(100vw - 32px)) !important;
+            height: min(600px, calc(100vh - 125px)) !important;
+            z-index: 999998 !important;
+            background: #0F172A !important;
+            color: #F8FAFC !important;
+            border: 1px solid #334155 !important;
+            border-radius: 18px !important;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45) !important;
+            overflow-y: auto !important;
+            padding: 16px !important;
+            opacity: 1 !important;
+            isolation: isolate !important;
+        }
+
+        /* Ensure all panel content is readable */
+        .st-key-ai_chat_panel,
+        .st-key-ai_chat_panel [data-testid="stVerticalBlock"],
+        .st-key-ai_chat_panel [data-testid="stVerticalBlockBorderWrapper"] {
+            background-color: #0F172A !important;
+        }
+
+        /* Chat heading */
+        .ai-chat-heading {
+            font-size: 19px;
+            font-weight: 700;
+            color: #F8FAFC !important;
+        }
+
+        .ai-chat-subtitle {
+            font-size: 12px;
+            color: #CBD5E1 !important;
+        }
+
+        /* Modern chat typography */
+        .st-key-ai_chat_panel {
+            font-family: "Inter", "Segoe UI", sans-serif !important;
+        }
+
+        /* Chat heading */
+        .ai-chat-heading {
+            font-family: "Inter", "Segoe UI", sans-serif !important;
+            font-size: 20px !important;
+            font-weight: 700 !important;
+            letter-spacing: -0.5px;
+            line-height: 1.3;
+            color: #F8FAFC !important;
+        }
+
+        /* Subtitle */
+        .ai-chat-subtitle {
+            font-size: 12px !important;
+            font-weight: 400 !important;
+            letter-spacing: 0.2px;
+            line-height: 1.5;
+            color: #94A3B8 !important;
+        }
+
+        /* Assistant and user message text */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] {
+            font-family: "Inter", "Segoe UI", sans-serif !important;
+            font-size: 14.5px !important;
+            line-height: 1.6 !important;
+            letter-spacing: 0.1px;
+        }
+
+        /* Response paragraphs */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] p {
+            font-size: 14.5px !important;
+            line-height: 1.65 !important;
+            margin-bottom: 10px !important;
+        }
+
+        /* Response headings */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] h1,
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] h2,
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] h3 {
+            color: #F8FAFC !important;
+            font-weight: 650 !important;
+            letter-spacing: -0.3px;
+            line-height: 1.4 !important;
+        }
+
+        /* Lists in assistant responses */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] li {
+            font-size: 14px !important;
+            line-height: 1.6 !important;
+            margin-bottom: 5px;
+        }
+
+        /* Bold text */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] strong {
+            color: #FFFFFF !important;
+            font-weight: 650 !important;
+        }
+
+        /* Chat input */
+        .st-key-ai_chat_panel input {
+            font-family: "Inter", "Segoe UI", sans-serif !important;
+            font-size: 14px !important;
+        }
+
+        /* Chat messages */
+        .st-key-ai_chat_panel [data-testid="stChatMessage"] {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 8px 2px !important;
+            margin-bottom: 12px !important;
+            color: #F8FAFC !important;
+        }
+
+        /* Keep the assistant response transparent */
+        .st-key-ai_chat_panel
+        [data-testid="stChatMessage"]:has(
+            [data-testid="chatAvatarIcon-assistant"]
+        ) {
+            background: transparent !important;
+        }
+
+        /* Style user messages as subtle blue bubbles */
+        .st-key-ai_chat_panel
+        [data-testid="stChatMessage"]:has(
+            [data-testid="chatAvatarIcon-user"]
+        ) {
+            background: #1E3A5F !important;
+            border: 1px solid #315A85 !important;
+            border-radius: 12px !important;
+            padding: 12px !important;
+        }
+
+        /* Assistant response text */
+        .st-key-ai_chat_panel
+        [data-testid="stChatMessage"]:has(
+            [data-testid="chatAvatarIcon-assistant"]
+        ) [data-testid="stMarkdownContainer"] {
+            background: transparent !important;
+            color: #F8FAFC !important;
+        }
+
+        /* Prevent nested content from introducing unwanted backgrounds */
+        .st-key-ai_chat_panel
+        [data-testid="chatMessageContent"] {
+            background: transparent !important;
+            color: #F8FAFC !important;
+        }
+
+        .st-key-ai_chat_panel
+        [data-testid="stMarkdownContainer"] p {
+            color: #F8FAFC !important;
+        }
+
+        .st-key-ai_chat_panel [data-testid="stMarkdownContainer"] p {
+            color: #F8FAFC !important;
+        }
+
+        /* Input field */
+        .st-key-ai_chat_panel input {
+            background-color: #1E293B !important;
+            color: #FFFFFF !important;
+            border: 1px solid #475569 !important;
+        }
+
+        .st-key-ai_chat_panel input::placeholder {
+            color: #94A3B8 !important;
+        }
+
+        /* Buttons inside chat panel */
+        .st-key-ai_chat_panel button {
+            border-radius: 9px !important;
+        }
+
+        /* Mobile layout */
+        @media (max-width: 600px) {
+            .st-key-ai_chat_panel {
+                right: 8px !important;
+                bottom: 82px !important;
+                width: calc(100vw - 16px) !important;
+                height: calc(100vh - 105px) !important;
+            }
+
+            .st-key-ai_float_button {
+                right: 16px !important;
+                bottom: 16px !important;
+            }
+        }
+        </style>
+
+        """,
+        unsafe_allow_html=True,
+    )
+
+    # Floating chat button
+    with st.container(key="ai_float_button"):
+        if st.button(
+            " ",
+            key="toggle_ai_assistant",
+            help="Open Wildfire AI Assistant",
+        ):
+            st.session_state.show_ai_assistant = (
+                not st.session_state.show_ai_assistant
+            )
+            st.rerun()
+
+    # Display chat panel only when opened
+    if st.session_state.show_ai_assistant:
+
+        with st.container(
+            key="ai_chat_panel",
+            border=True,
+        ):
+
+            # Chat header
+            header_col, close_col = st.columns([5, 1])
+
+            with header_col:
+                st.markdown(
+                    '<div class="ai-chat-heading">🔥 Wildfire Watch AI</div>'
+                    '<div class="ai-chat-subtitle">'
+                    'Your Canadian wildfire intelligence assistant'
+                    '</div>',
+                    unsafe_allow_html=True,
+                )
+
+            with close_col:
+                if st.button(
+                    "✕",
+                    key="close_ai_assistant",
+                    help="Close assistant",
+                ):
+                    st.session_state.show_ai_assistant = False
+                    st.rerun()
+
+            # New conversation
+            if st.button(
+                "＋ New conversation",
+                key="new_ai_conversation",
+                use_container_width=True,
+            ):
+                st.session_state.agent_session_id = None
+                st.session_state.agent_messages = []
+                st.rerun()
+
+            st.divider()
+
+            # Conversation history
+            with st.container(height=350):
+
+                if not st.session_state.agent_messages:
+                    st.markdown(
+                        """
+                        **Hello! 👋**
+
+                        I'm your Wildfire Watch AI assistant.
+
+                        You can ask me about:
+
+                        - Active wildfires across Canada
+                        - NASA FIRMS satellite observations
+                        - Hotspot clusters
+                        - Recent wildfire activity
+                        - Wildfire data and analytics
+                        """
+                    )
+
+                for message in st.session_state.agent_messages:
+                    with st.chat_message(message["role"]):
+                        st.markdown(message["content"])
+
+            # Message input
+            with st.form(
+                key="ai_chat_form",
+                clear_on_submit=True,
+            ):
+
+                prompt = st.text_input(
+                    "Message",
+                    placeholder="Ask about wildfire activity...",
+                    label_visibility="collapsed",
+                )
+
+                submitted = st.form_submit_button(
+                    "Send",
+                    use_container_width=True,
+                    type="primary",
+                )
+
+            if submitted and prompt.strip():
+
+                user_message = prompt.strip()
+
+                st.session_state.agent_messages.append({
+                    "role": "user",
+                    "content": user_message,
+                })
+
+                try:
+                    # Create an ADK session when needed
+                    if st.session_state.agent_session_id is None:
+                        st.session_state.agent_session_id = create_session()
+
+                    with st.spinner("Analyzing wildfire data..."):
+
+                        answer = send_message(
+                            st.session_state.agent_session_id,
+                            user_message,
+                        )
+
+                    if not answer:
+                        answer = "The agent returned no text response."
+
+                    st.session_state.agent_messages.append({
+                        "role": "assistant",
+                        "content": answer,
+                    })
+
+                except Exception as exc:
+                    st.session_state.agent_messages.append({
+                        "role": "assistant",
+                        "content": (
+                            f"Sorry, I couldn't retrieve a response. "
+                            f"Error: {exc}"
+                        ),
+                    })
+
+                st.rerun()
+
+
+# Render floating assistant
+render_floating_ai_assistant()
