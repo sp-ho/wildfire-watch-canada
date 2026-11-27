@@ -145,6 +145,117 @@ def apply_custom_styles():
             background-color: rgb(249, 115, 22);
         }
 
+        /* Sidebar refresh button */
+        .st-key-refresh_wildfire_data button {
+            background-color: #F97316 !important;
+            color: #FFFFFF !important;
+            border: 1px solid #EA580C !important;
+            border-radius: 8px !important;
+            font-weight: 600 !important;
+        }
+
+        .st-key-refresh_wildfire_data button:hover {
+            background-color: #EA580C !important;
+            border-color: #C2410C !important;
+            color: #FFFFFF !important;
+        }
+
+        .st-key-refresh_wildfire_data button:focus {
+            box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.3) !important;
+        }
+
+        /* Initial dashboard loading message */
+        [data-testid="stAlert"] {
+            border-radius: 8px;
+        }
+
+        /* Animated dashboard loading message */
+        .loading-message {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+
+            padding: 12px 16px;
+            margin: 12px 0 20px 0;
+
+            background-color: #1E293B;
+            border: 1px solid #334155;
+            border-radius: 8px;
+
+            color: #CBD5E1;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        /* Animated CSS hourglass */
+        .loading-hourglass {
+            position: relative;
+            display: inline-block;
+            width: 22px;
+            height: 26px;
+            flex-shrink: 0;
+
+            animation: rotate-hourglass 2s ease-in-out infinite;
+            transform-origin: center;
+        }
+
+        .hourglass-top,
+        .hourglass-bottom {
+            position: absolute;
+            left: 3px;
+            width: 16px;
+            height: 10px;
+            border: 2px solid #F97316;
+        }
+
+        .hourglass-top {
+            top: 1px;
+            border-radius: 3px 3px 1px 1px;
+            border-bottom: none;
+        }
+
+        .hourglass-bottom {
+            bottom: 1px;
+            border-radius: 1px 1px 3px 3px;
+            border-top: none;
+        }
+
+        .loading-hourglass::before {
+            content: "";
+            position: absolute;
+            left: 5px;
+            top: 11px;
+            width: 12px;
+            height: 4px;
+            background: #F97316;
+            clip-path: polygon(0 0, 100% 0, 50% 100%);
+        }
+
+        .loading-hourglass::after {
+            content: "";
+            position: absolute;
+            left: 5px;
+            bottom: 5px;
+            width: 12px;
+            height: 5px;
+            background: #F97316;
+            clip-path: polygon(50% 0, 100% 100%, 0 100%);
+        }
+
+        @keyframes rotate-hourglass {
+            0%, 35% {
+                transform: rotate(0deg);
+            }
+
+            45%, 85% {
+                transform: rotate(180deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
         </style>
         """,
         unsafe_allow_html=True,
