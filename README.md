@@ -69,7 +69,7 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 The application follows a simple frontend/backend architecture.
 
-```
+```mermaid
 flowchart TD
     A["CWFIS Data Source"] --> C["FastAPI Backend"]
     B["NASA FIRMS Data Source"] --> C
@@ -275,7 +275,7 @@ This provides a more manageable view of satellite observations than displaying e
 
 ## Data Flow
 
-```
+```mermaid
 flowchart TD
     A["External Data Sources"] --> B["Data Retrieval"]
     B --> C["Geographic Filtering"]
