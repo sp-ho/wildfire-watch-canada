@@ -2,14 +2,15 @@ import logging
 import os
 
 import pandas as pd
-import pydeck as pdk
 import requests
 import streamlit as st
 import plotly.express as px
+import time
 
 from frontend.streamlit_app.styles import apply_custom_styles
 from frontend.streamlit_app.components.metric_card import render_metric_card
 from frontend.streamlit_app.agent_client import create_session, send_message
+from frontend.streamlit_app.components.wildfire_map import render_wildfire_map
 
 
 # --------------------------------------------------
@@ -418,7 +419,10 @@ with st.sidebar:
             with st.spinner("Refreshing wildfire data..."):
                 refresh_result = refresh_backend_data()
 
-                st.cache_data.clear()
+                fetch_active_fires.clear()
+                fetch_fire_hotspots.clear()
+                fetch_hotspot_clusters.clear()
+                fetch_analytics_summary.clear()
 
             observation_count = format_number(
                 refresh_result.get("hotspot_observation_count", 0)
@@ -431,7 +435,7 @@ with st.sidebar:
                 f"Retrieved {observation_count:,} satellite observations."
             )
 
-            st.rerun()
+            # st.rerun()
 
         except requests.RequestException:
             logger.exception("Unable to refresh wildfire data.")
@@ -651,311 +655,356 @@ else:
     )
 
 
-@st.fragment
-def render_map_section():
+# @st.fragment
+# def render_map_section():
 
-    # --------------------------------------------------
-    # Map layer controls
-    # --------------------------------------------------
+#     # --------------------------------------------------
+#     # Map layer controls
+#     # --------------------------------------------------
 
-    st.subheader("Map")
+#     st.subheader("Map")
 
-    col1, col2 = st.columns(2)
+#     col1, col2 = st.columns(2)
 
-    with col1:
-        show_cwfis = st.checkbox(
-            "Show CWFIS reported wildfires",
-            value=True,
-            key="show_cwfis_layer",
-        )
+#     with col1:
+#         show_cwfis = st.checkbox(
+#             "Show CWFIS reported wildfires",
+#             value=True,
+#             key="show_cwfis_layer",
+#         )
 
-    with col2:
-        show_firms = st.checkbox(
-            "Show NASA FIRMS satellite hotspots",
-            value=True,
-            key="show_firms_layer",
-        )
-
-
-    # --------------------------------------------------
-    # Prepare normalized map data
-    # --------------------------------------------------
-
-    cwfis_map_df = pd.DataFrame()
-    firms_map_df = pd.DataFrame()
+#     with col2:
+#         show_firms = st.checkbox(
+#             "Show NASA FIRMS satellite hotspots",
+#             value=True,
+#             key="show_firms_layer",
+#         )
 
 
-    # CWFIS wildfire records
-    if not fire_df.empty:
-        if validate_columns(
-            fire_df,
-            [
-                "fire_id",
-                "area_hectares",
-                "source",
-                "longitude",
-                "latitude",
-            ],
-            "CWFIS wildfire records",
-        ):
-            cwfis_map_df = prepare_map_coordinates(
-                fire_df.copy()
-            )
+#     # --------------------------------------------------
+#     # Prepare normalized map data
+#     # --------------------------------------------------
 
-            if not cwfis_map_df.empty:
-                cwfis_map_df["map_source"] = "CWFIS"
-
-                cwfis_map_df["map_title"] = (
-                    "Fire ID: "
-                    + cwfis_map_df["fire_id"]
-                    .fillna("Not available")
-                    .astype(str)
-                )
-
-                cwfis_map_df["map_details"] = (
-                    "Reported fire area: "
-                    + pd.to_numeric(
-                        cwfis_map_df["area_hectares"],
-                        errors="coerce",
-                    ).map(
-                        lambda value: (
-                            f"{value:,.2f} hectares"
-                            if pd.notna(value)
-                            else "Not available"
-                        )
-                    )
-                )
-
-                cwfis_map_df["map_metric"] = (
-                    "Data source: "
-                    + cwfis_map_df["source"]
-                    .fillna("CWFIS")
-                    .astype(str)
-                )
+#     cwfis_map_df = pd.DataFrame()
+#     firms_map_df = pd.DataFrame()
 
 
-    # NASA FIRMS hotspot clusters
-    if not filtered_cluster_df.empty:
-        firms_map_df = prepare_map_coordinates(
-            filtered_cluster_df.copy()
-        )
+#     # CWFIS wildfire records
+#     if not fire_df.empty:
+#         if validate_columns(
+#             fire_df,
+#             [
+#                 "fire_id",
+#                 "area_hectares",
+#                 "source",
+#                 "longitude",
+#                 "latitude",
+#             ],
+#             "CWFIS wildfire records",
+#         ):
+#             cwfis_map_df = prepare_map_coordinates(
+#                 fire_df.copy()
+#             )
 
-        if not firms_map_df.empty:
-            firms_map_df["map_source"] = "NASA FIRMS"
+#             if not cwfis_map_df.empty:
+#                 cwfis_map_df["map_source"] = "CWFIS"
 
-            firms_map_df["map_title"] = (
-                "Hotspot Cluster "
-                + firms_map_df["cluster_id"]
-                .fillna("Unknown")
-                .astype(str)
-            )
+#                 cwfis_map_df["map_title"] = (
+#                     "Fire ID: "
+#                     + cwfis_map_df["fire_id"]
+#                     .fillna("Not available")
+#                     .astype(str)
+#                 )
 
-            firms_map_df["map_details"] = (
-                "Acquisition date: "
-                + firms_map_df["acquisition_date"]
-                .fillna("Not available")
-                .astype(str)
-                + " | Observations: "
-                + pd.to_numeric(
-                    firms_map_df["hotspot_count"],
-                    errors="coerce",
-                ).fillna(0).astype(int).astype(str)
-            )
+#                 cwfis_map_df["map_details"] = (
+#                     "Reported fire area: "
+#                     + pd.to_numeric(
+#                         cwfis_map_df["area_hectares"],
+#                         errors="coerce",
+#                     ).map(
+#                         lambda value: (
+#                             f"{value:,.2f} hectares"
+#                             if pd.notna(value)
+#                             else "Not available"
+#                         )
+#                     )
+#                 )
 
-            firms_map_df["map_metric"] = (
-                "Maximum FRP: "
-                + pd.to_numeric(
-                    firms_map_df["max_frp"],
-                    errors="coerce",
-                ).map(
-                    lambda value: (
-                        f"{value:.2f} MW"
-                        if pd.notna(value)
-                        else "Not available"
-                    )
-                )
-            )
-
-
-    # --------------------------------------------------
-    # Build map layers
-    # --------------------------------------------------
-
-    layers = []
-
-    if show_cwfis and not cwfis_map_df.empty:
-        layers.append(
-            pdk.Layer(
-                "ScatterplotLayer",
-                data=cwfis_map_df,
-                get_position="[longitude, latitude]",
-                get_radius=6000,
-                get_fill_color=[239, 68, 68, 220],
-                get_line_color=[255, 255, 255, 200],
-                line_width_min_pixels=1,
-                stroked=True,
-                pickable=True,
-                auto_highlight=True,
-            )
-        )
+#                 cwfis_map_df["map_metric"] = (
+#                     "Data source: "
+#                     + cwfis_map_df["source"]
+#                     .fillna("CWFIS")
+#                     .astype(str)
+#                 )
 
 
-    if show_firms and not firms_map_df.empty:
-        layers.append(
-            pdk.Layer(
-                "ScatterplotLayer",
-                data=firms_map_df,
-                get_position="[longitude, latitude]",
-                get_radius="2000 + hotspot_count * 500",
-                get_fill_color=[249, 115, 22, 200],
-                get_line_color=[255, 220, 150, 220],
-                line_width_min_pixels=1,
-                stroked=True,
-                pickable=True,
-                auto_highlight=True,
-            )
-        )
+#     # NASA FIRMS hotspot clusters
+#     if not filtered_cluster_df.empty:
+#         firms_map_df = prepare_map_coordinates(
+#             filtered_cluster_df.copy()
+#         )
+
+#         if not firms_map_df.empty:
+#             firms_map_df["map_source"] = "NASA FIRMS"
+
+#             firms_map_df["map_title"] = (
+#                 "Hotspot Cluster "
+#                 + firms_map_df["cluster_id"]
+#                 .fillna("Unknown")
+#                 .astype(str)
+#             )
+
+#             firms_map_df["map_details"] = (
+#                 "Acquisition date: "
+#                 + firms_map_df["acquisition_date"]
+#                 .fillna("Not available")
+#                 .astype(str)
+#                 + " | Observations: "
+#                 + pd.to_numeric(
+#                     firms_map_df["hotspot_count"],
+#                     errors="coerce",
+#                 ).fillna(0).astype(int).astype(str)
+#             )
+
+#             firms_map_df["map_metric"] = (
+#                 "Maximum FRP: "
+#                 + pd.to_numeric(
+#                     firms_map_df["max_frp"],
+#                     errors="coerce",
+#                 ).map(
+#                     lambda value: (
+#                         f"{value:.2f} MW"
+#                         if pd.notna(value)
+#                         else "Not available"
+#                     )
+#                 )
+#             )
 
 
-    # --------------------------------------------------
-    # Map legend
-    # --------------------------------------------------
+#     # --------------------------------------------------
+#     # Build map layers
+#     # --------------------------------------------------
 
-    legend_items = []
+#     layers = []
 
-    if show_cwfis and not cwfis_map_df.empty:
-        legend_items.append(
-            """
-            <div style="display:flex; align-items:center; gap:8px;">
-                <span style="
-                    display:inline-block;
-                    width:12px;
-                    height:12px;
-                    min-width:12px;
-                    border-radius:50%;
-                    background-color:#EF4444;
-                "></span>
-                <span>CWFIS — Reported Wildfires</span>
-            </div>
-            """
-        )
-
-
-    if show_firms and not firms_map_df.empty:
-        legend_items.append(
-            """
-            <div style="display:flex; align-items:center; gap:8px;">
-                <span style="
-                    display:inline-block;
-                    width:12px;
-                    height:12px;
-                    min-width:12px;
-                    border-radius:50%;
-                    background-color:#F97316;
-                "></span>
-                <span>NASA FIRMS — Satellite Hotspot Clusters</span>
-            </div>
-            """
-        )
+#     if show_cwfis and not cwfis_map_df.empty:
+#         layers.append(
+#             pdk.Layer(
+#                 "ScatterplotLayer",
+#                 data=cwfis_map_df,
+#                 get_position="[longitude, latitude]",
+#                 get_radius=6000,
+#                 get_fill_color=[239, 68, 68, 220],
+#                 get_line_color=[255, 255, 255, 200],
+#                 line_width_min_pixels=1,
+#                 stroked=True,
+#                 pickable=True,
+#                 auto_highlight=True,
+#             )
+#         )
 
 
-    if legend_items:
-        st.markdown(
-            f"""
-            <div style="
-                display:flex;
-                flex-wrap:wrap;
-                align-items:center;
-                gap:20px;
-                padding:12px 16px;
-                margin-bottom:12px;
-                background-color:#1E293B;
-                border:1px solid #475569;
-                border-radius:8px;
-                color:#E2E8F0;
-                font-size:13px;
-            ">
-                {''.join(legend_items)}
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+#     if show_firms and not firms_map_df.empty:
+#         layers.append(
+#             pdk.Layer(
+#                 "ScatterplotLayer",
+#                 data=firms_map_df,
+#                 get_position="[longitude, latitude]",
+#                 get_radius="2000 + hotspot_count * 500",
+#                 get_fill_color=[249, 115, 22, 200],
+#                 get_line_color=[255, 220, 150, 220],
+#                 line_width_min_pixels=1,
+#                 stroked=True,
+#                 pickable=True,
+#                 auto_highlight=True,
+#             )
+#         )
 
 
-    # --------------------------------------------------
-    # Display map
-    # --------------------------------------------------
+#     # --------------------------------------------------
+#     # Map legend
+#     # --------------------------------------------------
 
-    view_state = pdk.ViewState(
-        latitude=56,
-        longitude=-105,
-        zoom=3.2,
-        pitch=0,
-    )
+#     legend_items = []
 
-
-    tooltip = {
-        "html": """
-            <div style="padding: 8px;">
-                <div style="font-size: 13px; font-weight: bold;">
-                    {map_source}
-                </div>
-
-                <div style="font-size: 15px; font-weight: bold; margin-top: 5px;">
-                    {map_title}
-                </div>
-
-                <div style="margin-top: 8px;">
-                    {map_details}
-                </div>
-
-                <div style="margin-top: 5px;">
-                    {map_metric}
-                </div>
-
-                <div style="margin-top: 8px; font-size: 11px;">
-                    Latitude: {latitude}<br/>
-                    Longitude: {longitude}
-                </div>
-            </div>
-        """,
-        "style": {
-            "backgroundColor": "#1E293B",
-            "color": "#F8FAFC",
-            "padding": "10px",
-            "borderRadius": "8px",
-        },
-    }
+#     if show_cwfis and not cwfis_map_df.empty:
+#         legend_items.append(
+#             """
+#             <div style="display:flex; align-items:center; gap:8px;">
+#                 <span style="
+#                     display:inline-block;
+#                     width:12px;
+#                     height:12px;
+#                     min-width:12px;
+#                     border-radius:50%;
+#                     background-color:#EF4444;
+#                 "></span>
+#                 <span>CWFIS — Reported Wildfires</span>
+#             </div>
+#             """
+#         )
 
 
-    if layers:
-        deck = pdk.Deck(
-            layers=layers,
-            initial_view_state=view_state,
-            tooltip=tooltip,
-            map_style=pdk.map_styles.DARK,
-        )
+#     if show_firms and not firms_map_df.empty:
+#         legend_items.append(
+#             """
+#             <div style="display:flex; align-items:center; gap:8px;">
+#                 <span style="
+#                     display:inline-block;
+#                     width:12px;
+#                     height:12px;
+#                     min-width:12px;
+#                     border-radius:50%;
+#                     background-color:#F97316;
+#                 "></span>
+#                 <span>NASA FIRMS — Satellite Hotspot Clusters</span>
+#             </div>
+#             """
+#         )
 
-        st.pydeck_chart(
-            deck,
-            use_container_width=True,
-        )
 
-    else:
-        st.info(
-            "No map data to display. Check the selected layers "
-            "and data source availability."
-        )
+#     if legend_items:
+#         st.markdown(
+#             f"""
+#             <div style="
+#                 display:flex;
+#                 flex-wrap:wrap;
+#                 align-items:center;
+#                 gap:20px;
+#                 padding:12px 16px;
+#                 margin-bottom:12px;
+#                 background-color:#1E293B;
+#                 border:1px solid #475569;
+#                 border-radius:8px;
+#                 color:#E2E8F0;
+#                 font-size:13px;
+#             ">
+#                 {''.join(legend_items)}
+#             </div>
+#             """,
+#             unsafe_allow_html=True,
+#         )
+
+
+#     # --------------------------------------------------
+#     # Display map
+#     # --------------------------------------------------
+
+#     view_state = pdk.ViewState(
+#         latitude=56,
+#         longitude=-105,
+#         zoom=3.2,
+#         pitch=0,
+#     )
+
+
+#     tooltip = {
+#         "html": """
+#             <div style="padding: 8px;">
+#                 <div style="font-size: 13px; font-weight: bold;">
+#                     {map_source}
+#                 </div>
+
+#                 <div style="font-size: 15px; font-weight: bold; margin-top: 5px;">
+#                     {map_title}
+#                 </div>
+
+#                 <div style="margin-top: 8px;">
+#                     {map_details}
+#                 </div>
+
+#                 <div style="margin-top: 5px;">
+#                     {map_metric}
+#                 </div>
+
+#                 <div style="margin-top: 8px; font-size: 11px;">
+#                     Latitude: {latitude}<br/>
+#                     Longitude: {longitude}
+#                 </div>
+#             </div>
+#         """,
+#         "style": {
+#             "backgroundColor": "#1E293B",
+#             "color": "#F8FAFC",
+#             "padding": "10px",
+#             "borderRadius": "8px",
+#         },
+#     }
+
+
+#     if layers:
+#         deck = pdk.Deck(
+#             layers=layers,
+#             initial_view_state=view_state,
+#             tooltip=tooltip,
+#             map_style=pdk.map_styles.DARK,
+#         )
+
+#         st.pydeck_chart(
+#             deck,
+#             use_container_width=True,
+#         )
+
+#     else:
+#         st.info(
+#             "No map data to display. Check the selected layers "
+#             "and data source availability."
+#         )
 
 
     
 
 
+# # --------------------------------------------------
+# # Render map section
+# # --------------------------------------------------
+
+# render_map_section()
+
+
 # --------------------------------------------------
-# Render map section
+# Render Folium wildfire monitoring map
 # --------------------------------------------------
 
-render_map_section()
+st.subheader("Wildfire Monitoring Map")
+
+# Convert CWFIS DataFrame into a list of dictionaries.
+cwfis_map_data = (
+    fire_df.to_dict(orient="records")
+    if not fire_df.empty
+    else []
+)
+
+# Use the filtered NASA FIRMS clusters.
+firms_map_data = (
+    filtered_cluster_df.to_dict(orient="records")
+    if not filtered_cluster_df.empty
+    else []
+)
+
+# Render the reusable Folium map component.
+@st.fragment
+def render_map_fragment(
+    cwfis_map_data,
+    firms_map_data,
+):
+    map_start = time.perf_counter()
+
+    render_wildfire_map(
+        cwfis_fires=cwfis_map_data,
+        firms_clusters=firms_map_data,
+    )
+
+    logger.info(
+        "Wildfire map rendering took %.2f seconds",
+        time.perf_counter() - map_start,
+    )
+
+
+render_map_fragment(
+    cwfis_map_data,
+    firms_map_data,
+)
 
 
 # --------------------------------------------------
@@ -1156,7 +1205,7 @@ with st.expander("NASA FIRMS hotspot cluster summaries", expanded=False):
 # --------------------------------------------------
 # Floating AI Assistant
 # --------------------------------------------------
-
+@st.fragment
 def render_floating_ai_assistant():
     """Render the floating Wildfire Watch AI chat assistant."""
 
@@ -1475,7 +1524,7 @@ def render_floating_ai_assistant():
             st.session_state.show_ai_assistant = (
                 not st.session_state.show_ai_assistant
             )
-            st.rerun()
+            # st.rerun()
 
 
     # ----------------------------------------------
@@ -1507,7 +1556,7 @@ def render_floating_ai_assistant():
                     help="Close assistant",
                 ):
                     st.session_state.show_ai_assistant = False
-                    st.rerun()
+                    # st.rerun()
 
 
             # New conversation
@@ -1518,7 +1567,7 @@ def render_floating_ai_assistant():
             ):
                 st.session_state.agent_session_id = None
                 st.session_state.agent_messages = []
-                st.rerun()
+                # st.rerun()
 
 
             st.divider()
@@ -1624,7 +1673,7 @@ def render_floating_ai_assistant():
                         ),
                     })
 
-                st.rerun()
+                # st.rerun()
 
 
 # --------------------------------------------------
