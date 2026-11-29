@@ -348,7 +348,7 @@ Suggested folder:
 
 ```
 docs/
-└── screenshots/
+└── img/
     ├── wildfire_watch_canada_1.png
     ├── wildfire_watch_canada_2.png
     ├── wildfire_watch_canada_3.png
