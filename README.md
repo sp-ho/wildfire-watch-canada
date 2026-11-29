@@ -10,9 +10,9 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 ![Metric](docs/img/wildfire_watch_canada_10.png)
 
-![Map](docs/img/wildfire_watch_canada_8.png)
+![Map](docs/img/wildfire_watch_canada_9.png)
 
-![AI assistant](docs/img/wildfire_watch_canada_9.png)
+![AI assistant](docs/img/wildfire_watch_canada_8.png)
 
 ## Key Features
 
