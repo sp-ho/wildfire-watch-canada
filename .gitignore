@@ -12,3 +12,7 @@ __pycache__/
 
 # IDE
 .vscode/
+
+# Google ADK local session databases
+.adk/
+**/.adk/

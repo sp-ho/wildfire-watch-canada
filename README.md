@@ -14,7 +14,6 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 ![AI assistant](docs/img/wildfire_watch_canada_7.png)
 
-
 ## Key Features
 
 ### 1. Wildfire Monitoring
@@ -69,7 +68,7 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 The application follows a simple frontend/backend architecture.
 
-```mermaid
+```
 flowchart TD
     A["CWFIS Data Source"] --> C["FastAPI Backend"]
     B["NASA FIRMS Data Source"] --> C
@@ -275,7 +274,7 @@ This provides a more manageable view of satellite observations than displaying e
 
 ## Data Flow
 
-```mermaid
+```
 flowchart TD
     A["External Data Sources"] --> B["Data Retrieval"]
     B --> C["Geographic Filtering"]
@@ -326,6 +325,7 @@ pytest -v
 - FRP represents Fire Radiative Power, not wildfire area.
 - Data availability depends on the external data providers and their update schedules.
 - The AI assistant requires its associated ADK agent to be configured and accessible.
+- Email subscriptions and automated notifications are planned enhancements and are not currently implemented.
 - This project is intended for monitoring, learning, and data exploration. It is not an official emergency alerting or wildfire response system.
 
 ## Future Enhancements
@@ -339,6 +339,94 @@ Potential next steps include:
 - Improve AI assistant responses with more structured wildfire context.
 - Add deployment automation and cloud hosting.
 - Add monitoring, logging, and performance measurements.
+- Implement an email notification system for newly detected CWFIS and NASA FIRMS records.
+
+### Planned Enhancement: Email Notification System
+
+The proposed email notification feature will allow users to subscribe to wildfire data updates and receive email notifications when new records are detected.
+
+**Proposed functionality:**
+
+- Allow users to subscribe using their email address.
+- Allow users to select their preferred data sources:
+  - CWFIS reported wildfire records.
+  - NASA FIRMS satellite observations.
+  - Both data sources.
+- Optionally support geographic preferences, such as provinces or regions.
+- Automatically check external data sources on a scheduled basis.
+- Detect newly available records by comparing incoming data with previously stored records.
+- Send email notifications only for new, relevant records.
+- Provide an unsubscribe mechanism and subscription preference management.
+
+**Proposed architecture:**
+
+```
+flowchart TD
+    A["Scheduled Data Checker"] --> B["CWFIS API"]
+    A --> C["NASA FIRMS API"]
+    B --> D["FastAPI Data Processing"]
+    C --> D
+    D --> E["New Record Detection"]
+    E --> F["Deduplication"]
+    F --> G["Subscription Database"]
+    G --> H["Email Notification Service"]
+    H --> I["Subscribed Users"]
+```
+
+**Proposed technical components:**
+
+| Component               | Proposed Technology / Approach                            |
+| ----------------------- | --------------------------------------------------------- |
+| Subscription interface  | Streamlit                                                 |
+| Subscription API        | FastAPI                                                   |
+| Subscription storage    | Existing database or a dedicated database table           |
+| Scheduled data checking | APScheduler for the initial implementation                |
+| New-record detection    | Python data comparison service                            |
+| Duplicate prevention    | Unique record identifiers and notification event tracking |
+| Email delivery          | Resend, SendGrid, or Amazon SES                           |
+| Cloud scheduling        | Google Cloud Scheduler                                    |
+| Cloud execution         | Secured Cloud Run endpoint                                |
+
+**Proposed database tables:**
+
+| Table                        | Purpose                                                                                            |
+| ---------------------------- | -------------------------------------------------------------------------------------------------- |
+| `notification_subscriptions` | Stores email addresses, source preferences, geographic preferences, and subscription status.       |
+| `notification_events`        | Records newly detected wildfire or satellite observation events and prevents duplicate processing. |
+| `notification_deliveries`    | Tracks which notification events have been sent to individual subscribers.                         |
+
+**Proposed notification workflow:**
+
+1. A scheduled process periodically retrieves updated CWFIS and NASA FIRMS records.
+2. The backend validates and processes incoming records.
+3. Newly detected records are compared against previously stored records.
+4. Duplicate records and previously processed notification events are excluded.
+5. The system identifies subscribers whose source and geographic preferences match the new records.
+6. The email notification service sends relevant notifications.
+7. Delivery status is recorded for tracking and troubleshooting.
+
+**Potential email content:**
+
+- Data source (CWFIS or NASA FIRMS).
+- Detection date and time.
+- Geographic location and coordinates, where available.
+- Available fire attributes or satellite observation details.
+- Fire Radiative Power (FRP), where available.
+- A link to view the relevant information in Wildfire Watch Canada.
+
+**Suggested implementation phases:**
+
+1. Build the subscription interface in Streamlit.
+2. Add FastAPI endpoints to create, retrieve, and unsubscribe from subscriptions.
+3. Store subscription preferences in the database.
+4. Implement new-record detection and duplicate prevention.
+5. Integrate an email provider and test email delivery.
+6. Add scheduled data checking and automated notification processing.
+7. Add geographic filtering, delivery history, retry handling, and cloud deployment.
+
+The initial implementation should focus on email notifications for CWFIS and NASA FIRMS, with source preferences and duplicate prevention. SMS and mobile push notifications can be considered later.
+
+*Note: NASA FIRMS satellite observations are detections, not necessarily independently confirmed wildfire incidents. Notification wording should distinguish newly detected satellite hotspots from reported wildfires.*
 
 ## Screenshots
 
@@ -370,3 +458,4 @@ No license has been specified yet. Add an appropriate license before allowing ot
 
 **Wildfire Watch Canada**\
 *Combining Canadian wildfire information and satellite observations to make wildfire data easier to explore.*
+

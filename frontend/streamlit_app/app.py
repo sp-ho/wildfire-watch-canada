@@ -401,10 +401,8 @@ with st.sidebar:
                 f"{firms_status}"
             )
 
-    st.caption(
-        "CWFIS: Canadian Wildland Fire Information System. "
-        "NASA FIRMS: Fire Information for Resource Management System."
-    )
+    st.caption("CWFIS: Canadian Wildland Fire Information System. ")
+    st.caption("NASA FIRMS: Fire Information for Resource Management System.")
 
     # Data refresh
     st.markdown("### Data management")
@@ -487,7 +485,7 @@ filter_col, metrics_col = st.columns([1.2, 2.8])
 
 with filter_col:
 
-    st.subheader("Filters")
+    st.subheader("Satellite Observation Filters")
 
     filtered_cluster_df = cluster_df.copy()
 
@@ -653,313 +651,6 @@ else:
     st.caption(
         "No FRP data available for the selected filters."
     )
-
-
-# @st.fragment
-# def render_map_section():
-
-#     # --------------------------------------------------
-#     # Map layer controls
-#     # --------------------------------------------------
-
-#     st.subheader("Map")
-
-#     col1, col2 = st.columns(2)
-
-#     with col1:
-#         show_cwfis = st.checkbox(
-#             "Show CWFIS reported wildfires",
-#             value=True,
-#             key="show_cwfis_layer",
-#         )
-
-#     with col2:
-#         show_firms = st.checkbox(
-#             "Show NASA FIRMS satellite hotspots",
-#             value=True,
-#             key="show_firms_layer",
-#         )
-
-
-#     # --------------------------------------------------
-#     # Prepare normalized map data
-#     # --------------------------------------------------
-
-#     cwfis_map_df = pd.DataFrame()
-#     firms_map_df = pd.DataFrame()
-
-
-#     # CWFIS wildfire records
-#     if not fire_df.empty:
-#         if validate_columns(
-#             fire_df,
-#             [
-#                 "fire_id",
-#                 "area_hectares",
-#                 "source",
-#                 "longitude",
-#                 "latitude",
-#             ],
-#             "CWFIS wildfire records",
-#         ):
-#             cwfis_map_df = prepare_map_coordinates(
-#                 fire_df.copy()
-#             )
-
-#             if not cwfis_map_df.empty:
-#                 cwfis_map_df["map_source"] = "CWFIS"
-
-#                 cwfis_map_df["map_title"] = (
-#                     "Fire ID: "
-#                     + cwfis_map_df["fire_id"]
-#                     .fillna("Not available")
-#                     .astype(str)
-#                 )
-
-#                 cwfis_map_df["map_details"] = (
-#                     "Reported fire area: "
-#                     + pd.to_numeric(
-#                         cwfis_map_df["area_hectares"],
-#                         errors="coerce",
-#                     ).map(
-#                         lambda value: (
-#                             f"{value:,.2f} hectares"
-#                             if pd.notna(value)
-#                             else "Not available"
-#                         )
-#                     )
-#                 )
-
-#                 cwfis_map_df["map_metric"] = (
-#                     "Data source: "
-#                     + cwfis_map_df["source"]
-#                     .fillna("CWFIS")
-#                     .astype(str)
-#                 )
-
-
-#     # NASA FIRMS hotspot clusters
-#     if not filtered_cluster_df.empty:
-#         firms_map_df = prepare_map_coordinates(
-#             filtered_cluster_df.copy()
-#         )
-
-#         if not firms_map_df.empty:
-#             firms_map_df["map_source"] = "NASA FIRMS"
-
-#             firms_map_df["map_title"] = (
-#                 "Hotspot Cluster "
-#                 + firms_map_df["cluster_id"]
-#                 .fillna("Unknown")
-#                 .astype(str)
-#             )
-
-#             firms_map_df["map_details"] = (
-#                 "Acquisition date: "
-#                 + firms_map_df["acquisition_date"]
-#                 .fillna("Not available")
-#                 .astype(str)
-#                 + " | Observations: "
-#                 + pd.to_numeric(
-#                     firms_map_df["hotspot_count"],
-#                     errors="coerce",
-#                 ).fillna(0).astype(int).astype(str)
-#             )
-
-#             firms_map_df["map_metric"] = (
-#                 "Maximum FRP: "
-#                 + pd.to_numeric(
-#                     firms_map_df["max_frp"],
-#                     errors="coerce",
-#                 ).map(
-#                     lambda value: (
-#                         f"{value:.2f} MW"
-#                         if pd.notna(value)
-#                         else "Not available"
-#                     )
-#                 )
-#             )
-
-
-#     # --------------------------------------------------
-#     # Build map layers
-#     # --------------------------------------------------
-
-#     layers = []
-
-#     if show_cwfis and not cwfis_map_df.empty:
-#         layers.append(
-#             pdk.Layer(
-#                 "ScatterplotLayer",
-#                 data=cwfis_map_df,
-#                 get_position="[longitude, latitude]",
-#                 get_radius=6000,
-#                 get_fill_color=[239, 68, 68, 220],
-#                 get_line_color=[255, 255, 255, 200],
-#                 line_width_min_pixels=1,
-#                 stroked=True,
-#                 pickable=True,
-#                 auto_highlight=True,
-#             )
-#         )
-
-
-#     if show_firms and not firms_map_df.empty:
-#         layers.append(
-#             pdk.Layer(
-#                 "ScatterplotLayer",
-#                 data=firms_map_df,
-#                 get_position="[longitude, latitude]",
-#                 get_radius="2000 + hotspot_count * 500",
-#                 get_fill_color=[249, 115, 22, 200],
-#                 get_line_color=[255, 220, 150, 220],
-#                 line_width_min_pixels=1,
-#                 stroked=True,
-#                 pickable=True,
-#                 auto_highlight=True,
-#             )
-#         )
-
-
-#     # --------------------------------------------------
-#     # Map legend
-#     # --------------------------------------------------
-
-#     legend_items = []
-
-#     if show_cwfis and not cwfis_map_df.empty:
-#         legend_items.append(
-#             """
-#             <div style="display:flex; align-items:center; gap:8px;">
-#                 <span style="
-#                     display:inline-block;
-#                     width:12px;
-#                     height:12px;
-#                     min-width:12px;
-#                     border-radius:50%;
-#                     background-color:#EF4444;
-#                 "></span>
-#                 <span>CWFIS — Reported Wildfires</span>
-#             </div>
-#             """
-#         )
-
-
-#     if show_firms and not firms_map_df.empty:
-#         legend_items.append(
-#             """
-#             <div style="display:flex; align-items:center; gap:8px;">
-#                 <span style="
-#                     display:inline-block;
-#                     width:12px;
-#                     height:12px;
-#                     min-width:12px;
-#                     border-radius:50%;
-#                     background-color:#F97316;
-#                 "></span>
-#                 <span>NASA FIRMS — Satellite Hotspot Clusters</span>
-#             </div>
-#             """
-#         )
-
-
-#     if legend_items:
-#         st.markdown(
-#             f"""
-#             <div style="
-#                 display:flex;
-#                 flex-wrap:wrap;
-#                 align-items:center;
-#                 gap:20px;
-#                 padding:12px 16px;
-#                 margin-bottom:12px;
-#                 background-color:#1E293B;
-#                 border:1px solid #475569;
-#                 border-radius:8px;
-#                 color:#E2E8F0;
-#                 font-size:13px;
-#             ">
-#                 {''.join(legend_items)}
-#             </div>
-#             """,
-#             unsafe_allow_html=True,
-#         )
-
-
-#     # --------------------------------------------------
-#     # Display map
-#     # --------------------------------------------------
-
-#     view_state = pdk.ViewState(
-#         latitude=56,
-#         longitude=-105,
-#         zoom=3.2,
-#         pitch=0,
-#     )
-
-
-#     tooltip = {
-#         "html": """
-#             <div style="padding: 8px;">
-#                 <div style="font-size: 13px; font-weight: bold;">
-#                     {map_source}
-#                 </div>
-
-#                 <div style="font-size: 15px; font-weight: bold; margin-top: 5px;">
-#                     {map_title}
-#                 </div>
-
-#                 <div style="margin-top: 8px;">
-#                     {map_details}
-#                 </div>
-
-#                 <div style="margin-top: 5px;">
-#                     {map_metric}
-#                 </div>
-
-#                 <div style="margin-top: 8px; font-size: 11px;">
-#                     Latitude: {latitude}<br/>
-#                     Longitude: {longitude}
-#                 </div>
-#             </div>
-#         """,
-#         "style": {
-#             "backgroundColor": "#1E293B",
-#             "color": "#F8FAFC",
-#             "padding": "10px",
-#             "borderRadius": "8px",
-#         },
-#     }
-
-
-#     if layers:
-#         deck = pdk.Deck(
-#             layers=layers,
-#             initial_view_state=view_state,
-#             tooltip=tooltip,
-#             map_style=pdk.map_styles.DARK,
-#         )
-
-#         st.pydeck_chart(
-#             deck,
-#             use_container_width=True,
-#         )
-
-#     else:
-#         st.info(
-#             "No map data to display. Check the selected layers "
-#             "and data source availability."
-#         )
-
-
-    
-
-
-# # --------------------------------------------------
-# # Render map section
-# # --------------------------------------------------
-
-# render_map_section()
 
 
 # --------------------------------------------------
@@ -1260,7 +951,7 @@ def render_floating_ai_assistant():
             transform: none !important;
 
             position: relative !important;
-        overflow: visible !important;
+            overflow: visible !important;
         }
 
         /* White outline behind the orange flame */
@@ -1274,9 +965,8 @@ def render_floating_ai_assistant():
 
             background-color: #FFFFFF;
 
-            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='18' height='13' rx='3'/%3E%3Cpath d='M12 3v5M8 3h8M3 13H1M23 13h-2'/%3E%3Ccircle cx='9' cy='14' r='1'/%3E%3Ccircle cx='15' cy='14' r='1'/%3E%3Cpath d='M9 18h6'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-
-            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='18' height='13' rx='3'/%3E%3Cpath d='M12 3v5M8 3h8M3 13H1M23 13h-2'/%3E%3Ccircle cx='9' cy='14' r='1'/%3E%3Ccircle cx='15' cy='14' r='1'/%3E%3Cpath d='M9 18h6'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.9L3 21l1.9-5.5a8.4 8.4 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.9L3 21l1.9-5.5a8.4 8.4 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5z'/%3E%3C/svg%3E") center / contain no-repeat;
 
             transform: scale(1.10);
             transition: transform 0.2s ease;
@@ -1293,10 +983,9 @@ def render_floating_ai_assistant():
 
             background-color: #F97316;
 
-            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='18' height='13' rx='3'/%3E%3Cpath d='M12 3v5M8 3h8M3 13H1M23 13h-2'/%3E%3Ccircle cx='9' cy='14' r='1'/%3E%3Ccircle cx='15' cy='14' r='1'/%3E%3Cpath d='M9 18h6'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-
-            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='18' height='13' rx='3'/%3E%3Cpath d='M12 3v5M8 3h8M3 13H1M23 13h-2'/%3E%3Ccircle cx='9' cy='14' r='1'/%3E%3Ccircle cx='15' cy='14' r='1'/%3E%3Cpath d='M9 18h6'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
-
+            -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.9L3 21l1.9-5.5a8.4 8.4 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.4 8.4 0 0 1-4-.9L3 21l1.9-5.5a8.4 8.4 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+            
             transition: transform 0.2s ease, filter 0.2s ease;
         }
 
@@ -1673,7 +1362,7 @@ def render_floating_ai_assistant():
                         ),
                     })
 
-                # st.rerun()
+                st.rerun(scope="fragment")
 
 
 # --------------------------------------------------
