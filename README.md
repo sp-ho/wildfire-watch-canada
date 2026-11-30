@@ -450,9 +450,6 @@ Suggested screenshots:
 3. **Hotspot analytics** — daily trend and FRP information.
 4. **AI assistant and data tables** — conversational interface and detailed records.
 
-## License
-
-No license has been specified yet. Add an appropriate license before allowing others to reuse or distribute the project.
 
 ---
 
