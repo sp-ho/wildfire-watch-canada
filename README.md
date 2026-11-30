@@ -428,29 +428,6 @@ The initial implementation should focus on email notifications for CWFIS and NAS
 
 *Note: NASA FIRMS satellite observations are detections, not necessarily independently confirmed wildfire incidents. Notification wording should distinguish newly detected satellite hotspots from reported wildfires.*
 
-## Screenshots
-
-To make the GitHub repository easier to understand, add screenshots of the actual running application.
-
-Suggested folder:
-
-```
-docs/
-└── img/
-    ├── wildfire_watch_canada_1.png
-    ├── wildfire_watch_canada_2.png
-    ├── wildfire_watch_canada_3.png
-    └── wildfire_watch_canada_4.png
-```
-
-Suggested screenshots:
-
-1. **Dashboard overview** — title, KPI cards, and filters.
-2. **Wildfire monitoring map** — CWFIS and NASA FIRMS map layers.
-3. **Hotspot analytics** — daily trend and FRP information.
-4. **AI assistant and data tables** — conversational interface and detailed records.
-
-
 ---
 
 **Wildfire Watch Canada**\
