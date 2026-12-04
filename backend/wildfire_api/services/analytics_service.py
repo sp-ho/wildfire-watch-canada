@@ -20,11 +20,14 @@ def get_wildfire_analytics_summary():
     hotspots = snapshot.hotspots
     clusters = snapshot.clusters
 
+    # Count the number of hotspot observations for each acquisition date
     date_counts = Counter(
         hotspot.acquisition_date
         for hotspot in hotspots
     )
 
+    # Convert the resulting dictionary into a list of DailyHotspotCount objects, sorted by date
+    # produce a structured data format that can be easily consumed by the frontend for visualization
     daily_counts = [
         DailyHotspotCount(
             acquisition_date=acquisition_date,

@@ -1,34 +1,44 @@
-
 import os
+import logging
 import requests
 
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 
 from backend.wildfire_api.models.fire import Wildfire
 
 load_dotenv()
 
+logger = logging.getLogger(__name__)
+
 CWFIS_WFS_URL = os.getenv(
     "CWFIS_WFS_URL",
-    "https://geoserver.cwfif.nrcan.gc.ca/geoserver/ows",
+    "https://geoserver.cwfif.nrcan.gc.ca/geoserver/ows"
 )
 
 CWFIS_LAYER = os.getenv(
     "CWFIS_LAYER",
-    "public:cwfif_national_activefires",
+    "public:cwfif_national_activefires"
 )
 
-
-def first_value(properties: dict, candidates: list[str]):
-    """Return the first non-empty property matching a candidate name."""
-    for candidate in candidates:
-        value = properties.get(candidate)
-        if value is not None and value != "":
-            return value
-    return None
+PAGE_SIZE = 1000
+MAX_PAGES = 100
 
 
 def get_active_fires() -> list[Wildfire]:
+
+    # Generate the current UTC timestamp.
+    current_time = datetime.now(timezone.utc).strftime(
+        "%Y-%m-%dT%H:%M:%SZ"
+    )
+
+    # Retrieve currently valid active wildfire records.
+    cql_filter = (
+        f"record_start <= {current_time} "
+        f"AND record_end > {current_time} "
+        "AND stage_of_control_status IN ('OC', 'BH', 'UC')"
+    )
+
     params = {
         "service": "WFS",
         "version": "2.0.0",
@@ -36,64 +46,140 @@ def get_active_fires() -> list[Wildfire]:
         "typeNames": CWFIS_LAYER,
         "outputFormat": "application/json",
         "srsName": "CRS:84",
-        "count": 1000,
+        "CQL_FILTER": cql_filter,
+        "sortBy": "id A",
+        "count": PAGE_SIZE,
     }
 
-    response = requests.get(
-        CWFIS_WFS_URL,
-        params=params,
-        timeout=30,
-    )
-    response.raise_for_status()
-
-    geojson = response.json()
     fires = []
+    seen_ids = set()
+    start_index = 0
+    skipped_rows = 0
 
-    for feature in geojson.get("features", []):
-        properties = feature.get("properties") or {}
-        geometry = feature.get("geometry") or {}
+    logger.info(
+        "Retrieving active CWFIS wildfires at %s",
+        current_time,
+    )
 
-        coordinates = geometry.get("coordinates")
+    for page in range(MAX_PAGES):
 
-        if geometry.get("type") != "Point" or not coordinates:
-            continue
+        params["startIndex"] = start_index
 
-        longitude, latitude = coordinates[:2]
+        response = requests.get(
+            CWFIS_WFS_URL,
+            params=params,
+            timeout=30,
+        )
 
-        fire_id = (
-            first_value(
-                properties,
-                ["fire_id", "fire_number", "id", "OBJECTID"],
+        response.raise_for_status()
+
+        geojson = response.json()
+
+        features = geojson.get("features")
+
+        if not isinstance(features, list):
+            raise RuntimeError(
+                "Invalid GeoJSON response from CWFIS."
             )
-            or feature.get("id")
+
+        total_matched = geojson.get("numberMatched")
+
+        try:
+            total_matched = int(total_matched)
+        except (ValueError, TypeError):
+            total_matched = None
+
+        logger.info(
+            "CWFIS page %s: returned=%s, matched=%s",
+            page + 1,
+            len(features),
+            total_matched,
         )
 
-        if fire_id is None:
-            continue
+        if not features:
+            if (
+                total_matched is not None
+                and start_index < total_matched
+            ):
+                raise RuntimeError(
+                    "CWFIS returned an incomplete dataset."
+                )
+            break
 
-        fire = Wildfire(
-            fire_id=str(fire_id),
-            name=first_value(
-                properties,
-                ["fire_name", "name", "incident_name"],
-            ),
-            latitude=float(latitude),
-            longitude=float(longitude),
-            province=first_value(
-                properties,
-                ["province", "province_name", "jurisdiction"],
-            ),
-            status=first_value(
-                properties,
-                ["fire_status", "status", "stage_of_control"],
-            ),
-            area_hectares=first_value(
-                properties,
-                ["fire_size", "size_ha", "area_ha", "fire_area_ha"],
-            ),
-            source="CWFIS",
+        for feature in features:
+
+            properties = feature.get("properties") or {}
+            geometry = feature.get("geometry") or {}
+
+            # Use the national incident identifier.
+            fire_id = properties.get("national_fire_id")
+
+            if not fire_id:
+                skipped_rows += 1
+                continue
+
+            if fire_id in seen_ids:
+                continue
+
+            coordinates = geometry.get("coordinates")
+
+            if (
+                geometry.get("type") != "Point"
+                or not isinstance(coordinates, (list, tuple))
+                or len(coordinates) < 2
+            ):
+                skipped_rows += 1
+                continue
+
+            try:
+                longitude = float(coordinates[0])
+                latitude = float(coordinates[1])
+
+                if not (
+                    -90 <= latitude <= 90
+                    and -180 <= longitude <= 180
+                ):
+                    skipped_rows += 1
+                    continue
+
+                fire = Wildfire(
+                    fire_id=str(fire_id),
+                    name=None,
+                    latitude=latitude,
+                    longitude=longitude,
+                    province=properties.get("agency_code"),
+                    status=properties.get(
+                        "stage_of_control_status"
+                    ),
+                    area_hectares=properties.get("fire_size"),
+                    source="CWFIS",
+                )
+
+                fires.append(fire)
+                seen_ids.add(fire_id)
+
+            except (ValueError, TypeError):
+                skipped_rows += 1
+                continue
+
+        start_index += len(features)
+
+        if (
+            total_matched is not None
+            and start_index >= total_matched
+        ):
+            break
+
+    else:
+        raise RuntimeError(
+            "CWFIS pagination exceeded the maximum page limit."
         )
 
-        fires.append(fire)
+    logger.info(
+        "CWFIS retrieval completed. "
+        "Unique active fires=%s, skipped records=%s",
+        len(fires),
+        skipped_rows,
+    )
 
     return fires

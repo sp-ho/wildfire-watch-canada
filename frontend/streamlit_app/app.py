@@ -362,8 +362,6 @@ with st.sidebar:
         unsafe_allow_html=True,
     )
 
-    # st.divider()
-
     # Data source health
     st.markdown("### Data source health")
 
@@ -433,8 +431,6 @@ with st.sidebar:
                 f"Retrieved {observation_count:,} satellite observations."
             )
 
-            # st.rerun()
-
         except requests.RequestException:
             logger.exception("Unable to refresh wildfire data.")
             st.error(
@@ -451,8 +447,6 @@ with st.sidebar:
     st.caption(
         "Retrieve the latest available wildfire observations."
     )
-
-    # st.divider()
 
     # About section
     with st.expander("About this dashboard"):
@@ -476,182 +470,183 @@ with st.sidebar:
 # Hotspot filters and dashboard metrics
 # --------------------------------------------------
 
-# filter_col, metrics_col = st.columns([1, 3])
-filter_col, metrics_col = st.columns([1.2, 2.8])
+@st.fragment
+def render_metrics_fragment(cluster_df):
 
-# --------------------------------------------------
-# Left column: Hotspot cluster filters
-# --------------------------------------------------
+    filter_col, metrics_col = st.columns([1.2, 2.8])
 
-with filter_col:
+    # --------------------------------------------------
+    # Left column: Hotspot cluster filters
+    # --------------------------------------------------
 
-    st.subheader("Satellite Observation Filters")
+    with filter_col:
 
-    filtered_cluster_df = cluster_df.copy()
+        st.subheader("Satellite Observation Filters")
 
-    if not cluster_df.empty:
-        # Acquisition date filter
-        available_dates = sorted(
-            cluster_df["acquisition_date"]
-            .dropna()
-            .astype(str)
-            .unique()
-            .tolist(),
-            reverse=True,
-        )
+        st.caption("Filters apply to overview statistics only.")
 
-        date_options = ["All dates"] + available_dates
+        filtered_cluster_df = cluster_df.copy()
 
-        selected_date = st.selectbox(
-            "Date",
-            options=date_options,
-            key="hotspot_acquisition_date",
-        )
+        if not cluster_df.empty:
 
-        if selected_date != "All dates":
-            filtered_cluster_df = filtered_cluster_df[
-                filtered_cluster_df["acquisition_date"].astype(str)
-                == selected_date
-            ]
+            # Acquisition date filter
+            available_dates = sorted(
+                cluster_df["acquisition_date"]
+                .dropna()
+                .astype(str)
+                .unique()
+                .tolist(),
+                reverse=True,
+            )
 
-        # Minimum cluster size filter
-        valid_cluster_sizes = pd.to_numeric(
-            cluster_df["hotspot_count"],
+            date_options = ["In past 5 days"] + available_dates
+
+            selected_date = st.selectbox(
+                "Date",
+                options=date_options,
+                key="hotspot_acquisition_date",
+            )
+
+            if selected_date != "In past 5 days":
+                filtered_cluster_df = filtered_cluster_df[
+                    filtered_cluster_df["acquisition_date"].astype(str)
+                    == selected_date
+                ]
+
+            # Minimum cluster size filter
+            valid_cluster_sizes = pd.to_numeric(
+                cluster_df["hotspot_count"],
+                errors="coerce",
+            ).dropna()
+
+            if not valid_cluster_sizes.empty:
+
+                max_cluster_size = max(
+                    1,
+                    int(valid_cluster_sizes.max()),
+                )
+
+                if max_cluster_size > 1:
+                    minimum_cluster_size = st.slider(
+                        "Minimum observations per hotspot cluster",
+                        min_value=1,
+                        max_value=max_cluster_size,
+                        value=1,
+                        key="hotspot_minimum_cluster_size",
+                    )
+                else:
+                    minimum_cluster_size = 1
+                    st.caption(
+                        "All available clusters contain "
+                        "one observation."
+                    )
+
+                filtered_sizes = pd.to_numeric(
+                    filtered_cluster_df["hotspot_count"],
+                    errors="coerce",
+                )
+
+                filtered_cluster_df = filtered_cluster_df[
+                    filtered_sizes >= minimum_cluster_size
+                ]
+
+            st.caption(
+                f"Showing {len(filtered_cluster_df):,} of "
+                f"{len(cluster_df):,} clusters"
+            )
+
+        else:
+            st.info("No hotspot clusters are available to filter.")
+
+    # --------------------------------------------------
+    # Right column: Dashboard metrics & KPI cards
+    # --------------------------------------------------
+
+    with metrics_col:
+
+        st.subheader("Overview")
+
+        filtered_cluster_count = len(filtered_cluster_df)
+
+        if not filtered_cluster_df.empty:
+
+            observation_counts = pd.to_numeric(
+                filtered_cluster_df["hotspot_count"],
+                errors="coerce",
+            ).fillna(0)
+
+            filtered_observation_count = int(
+                observation_counts.sum()
+            )
+
+            largest_cluster = int(
+                observation_counts.max()
+            )
+
+        else:
+            filtered_observation_count = 0
+            largest_cluster = 0
+
+        # Display KPI cards.
+        col1, col2, col3 = st.columns(3)
+
+        with col1:
+            render_metric_card(
+                label="Satellite Observations",
+                value=f"{filtered_observation_count:,}",
+                description="Within filtered clusters",
+                icon="🛰️",
+            )
+
+        with col2:
+            render_metric_card(
+                label="Hotspot Clusters",
+                value=f"{filtered_cluster_count:,}",
+                description="After applying filters",
+                icon="📍",
+            )
+
+        with col3:
+            render_metric_card(
+                label="Largest Cluster",
+                value=f"{largest_cluster:,}",
+                description="Observations in one cluster",
+                icon="📡",
+            )
+
+    # --------------------------------------------------
+    # Filtered Fire Radiative Power
+    # --------------------------------------------------
+
+    if not filtered_cluster_df.empty:
+
+        frp_values = pd.to_numeric(
+            filtered_cluster_df["max_frp"],
             errors="coerce",
         ).dropna()
 
-        if not valid_cluster_sizes.empty:
-            max_cluster_size = max(
-                1,
-                int(valid_cluster_sizes.max()),
-            )
+        filtered_highest_frp = (
+            float(frp_values.max())
+            if not frp_values.empty
+            else None
+        )
 
-            minimum_cluster_size = st.slider(
-                "Minimum observations per hotspot cluster",
-                min_value=1,
-                max_value=max_cluster_size,
-                value=1,
-                key="hotspot_minimum_cluster_size",
-            )
+    else:
+        filtered_highest_frp = None
 
-            filtered_sizes = pd.to_numeric(
-                filtered_cluster_df["hotspot_count"],
-                errors="coerce",
-            )
-
-            filtered_cluster_df = filtered_cluster_df[
-                filtered_sizes >= minimum_cluster_size
-            ]
-
+    if filtered_highest_frp is not None:
         st.caption(
-            f"Showing {len(filtered_cluster_df):,} of "
-            f"{len(cluster_df):,} clusters"
+            f"Highest FRP in filtered clusters: "
+            f"{filtered_highest_frp:.2f} MW"
         )
-
     else:
-        st.info("No hotspot clusters are available to filter.")
-
-
-# --------------------------------------------------
-# Right column: Dashboard metrics & KPI cards
-# --------------------------------------------------
-
-with metrics_col:
-
-    st.subheader("Overview")
-
-    filtered_cluster_count = len(filtered_cluster_df)
-
-    if not filtered_cluster_df.empty:
-        observation_counts = pd.to_numeric(
-            filtered_cluster_df["hotspot_count"],
-            errors="coerce",
-        ).fillna(0)
-
-        filtered_observation_count = int(
-            observation_counts.sum()
+        st.caption(
+            "No FRP data available for the selected filters."
         )
 
-        largest_cluster = int(
-            observation_counts.max()
-        )
 
-    else:
-        filtered_observation_count = 0
-        largest_cluster = 0
-
-    # Active fires remain independent of hotspot filters.
-    active_fire_count = format_number(
-        analytics.get("active_fire_count", len(fire_df))
-        if analytics
-        else len(fire_df)
-    )
-
-    # Display KPI cards.
-    col1, col2, col3, col4 = st.columns(4)
-
-    with col1:
-        render_metric_card(
-            label="Active Fires",
-            value=f"{active_fire_count:,}",
-            description="Reported by CWFIS",
-            icon="🔥",
-        )
-
-    with col2:
-        render_metric_card(
-            label="Satellite Observations",
-            value=f"{filtered_observation_count:,}",
-            description="Within filtered clusters",
-            icon="🛰️",
-        )
-
-    with col3:
-        render_metric_card(
-            label="Hotspot Clusters",
-            value=f"{filtered_cluster_count:,}",
-            description="After applying filters",
-            icon="📍",
-        )
-
-    with col4:
-        render_metric_card(
-            label="Largest Cluster",
-            value=f"{largest_cluster:,}",
-            description="Observations in one cluster",
-            icon="📡",
-        )
-
-# --------------------------------------------------
-# Filtered Fire Radiative Power
-# --------------------------------------------------
-
-if not filtered_cluster_df.empty:
-    frp_values = pd.to_numeric(
-        filtered_cluster_df["max_frp"],
-        errors="coerce",
-    ).dropna()
-
-    filtered_highest_frp = (
-        float(frp_values.max())
-        if not frp_values.empty
-        else None
-    )
-
-else:
-    filtered_highest_frp = None
-
-
-if filtered_highest_frp is not None:
-    st.caption(
-        f"Highest FRP in filtered clusters: "
-        f"{filtered_highest_frp:.2f} MW"
-    )
-else:
-    st.caption(
-        "No FRP data available for the selected filters."
-    )
-
+# Render the filters and metrics independently.
+render_metrics_fragment(cluster_df)
 
 # --------------------------------------------------
 # Render Folium wildfire monitoring map
@@ -666,12 +661,35 @@ cwfis_map_data = (
     else []
 )
 
-# Use the filtered NASA FIRMS clusters.
+# Get the current date in UTC.
+current_date = pd.Timestamp.now(tz="UTC").strftime("%Y-%m-%d")
+
+# Select today's satellite hotspot clusters independently
+# of the dashboard metric filters.
+if not cluster_df.empty:
+    current_cluster_df = cluster_df[
+        cluster_df["acquisition_date"].astype(str) == current_date
+    ].copy()
+else:
+    current_cluster_df = cluster_df.copy()
+
+# Convert today's clusters into map data.
 firms_map_data = (
-    filtered_cluster_df.to_dict(orient="records")
-    if not filtered_cluster_df.empty
+    current_cluster_df.to_dict(orient="records")
+    if not current_cluster_df.empty
     else []
 )
+
+st.caption(
+    f"Satellite hotspot clusters for {current_date} (UTC): "
+    f"{len(current_cluster_df):,}"
+)
+
+if current_cluster_df.empty:
+    st.caption(
+        "No satellite hotspot clusters are available "
+        "for today's date."
+    )
 
 # Render the reusable Folium map component.
 @st.fragment
@@ -884,13 +902,13 @@ with st.expander("NASA FIRMS satellite hotspot records", expanded=False):
 
 
 with st.expander("NASA FIRMS hotspot cluster summaries", expanded=False):
-    if not filtered_cluster_df.empty:
+    if not cluster_df.empty:
         st.dataframe(
-            filtered_cluster_df,
+            cluster_df,
             use_container_width=True,
         )
     else:
-        st.info("No clusters match the selected filters.")
+        st.info("No hotspot clusters are available.")
 
 
 # --------------------------------------------------
@@ -910,6 +928,8 @@ def render_floating_ai_assistant():
     if "agent_messages" not in st.session_state:
         st.session_state.agent_messages = []
 
+    def close_ai_assistant():
+        st.session_state.show_ai_assistant = False
 
     # Floating widget and chat panel styles
     st.markdown(
@@ -1006,10 +1026,14 @@ def render_floating_ai_assistant():
         .st-key-ai_chat_panel {
             position: fixed !important;
             right: 26px !important;
-            bottom: 100px !important;
+            bottom: 70px !important;
 
             width: min(400px, calc(100vw - 32px)) !important;
-            height: min(800px, calc(100vh - 125px)) !important;
+            height: min(400px, calc(100vw - 32px)) !important;
+            max-height: calc(100vh - 40px) !important;
+
+            overflow-y: auto !important;
+            overflow-x: hidden !important;
 
             z-index: 999998 !important;
 
@@ -1021,7 +1045,6 @@ def render_floating_ai_assistant():
 
             box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45) !important;
 
-            overflow: hidden !important;
             padding: 16px !important;
 
             opacity: 1 !important;
@@ -1213,7 +1236,6 @@ def render_floating_ai_assistant():
             st.session_state.show_ai_assistant = (
                 not st.session_state.show_ai_assistant
             )
-            # st.rerun()
 
 
     # ----------------------------------------------
@@ -1239,13 +1261,12 @@ def render_floating_ai_assistant():
                 )
 
             with close_col:
-                if st.button(
+                st.button(
                     "✕",
                     key="close_ai_assistant",
                     help="Close assistant",
-                ):
-                    st.session_state.show_ai_assistant = False
-                    # st.rerun()
+                    on_click=close_ai_assistant,
+                )
 
 
             # New conversation
@@ -1256,11 +1277,6 @@ def render_floating_ai_assistant():
             ):
                 st.session_state.agent_session_id = None
                 st.session_state.agent_messages = []
-                # st.rerun()
-
-
-            st.divider()
-
 
             # Conversation history
             with st.container(height=350):

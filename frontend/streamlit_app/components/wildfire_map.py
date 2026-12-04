@@ -91,7 +91,7 @@ def render_wildfire_map(cwfis_fires, firms_clusters):
     # --------------------------------------------------
 
     cwfis_layer = folium.FeatureGroup(
-        name="CWFIS Reported Wildfires",
+        name="CWFIS Current Active Wildfires",
         show=True,
     )
 
@@ -184,7 +184,7 @@ def render_wildfire_map(cwfis_fires, firms_clusters):
     # --------------------------------------------------
 
     firms_layer = folium.FeatureGroup(
-        name="NASA FIRMS Satellite Hotspots",
+        name="NASA FIRMS Current Date Satellite Hotspots",
         show=True,
     )
 

@@ -14,7 +14,7 @@ from backend.wildfire_api.services.hotspot_cluster_service import (
 )
 
 
-# Cache duration: 5 minutes
+# Implement in-memory cache TTL duration: 5 minutes
 CACHE_TTL_SECONDS = 300
 
 
@@ -34,9 +34,9 @@ class DashboardSnapshot:
 
 
 # Shared cache for this backend process
-_cached_snapshot: DashboardSnapshot | None = None
-_cache_expires_at = 0.0
-_cache_lock = Lock()
+_cached_snapshot: DashboardSnapshot | None = None   # The caller has not requested a refresh
+_cache_expires_at = 0.0                             # Cached data exists
+_cache_lock = Lock()                                # Cached data has not expired
 
 
 def get_dashboard_snapshot(
@@ -89,6 +89,6 @@ def get_dashboard_snapshot(
             firms_status="success",
         )
         _cached_snapshot = snapshot
-        _cache_expires_at = monotonic() + CACHE_TTL_SECONDS
+        _cache_expires_at = monotonic() + CACHE_TTL_SECONDS # use monotonic() to avoid issues with system clock changes
 
         return snapshot

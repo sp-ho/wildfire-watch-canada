@@ -1,4 +1,3 @@
-
 import csv
 import io
 import json
@@ -31,10 +30,10 @@ NASA_FIRMS_BASE_URL = (
 NASA_FIRMS_MAP_KEY = os.getenv("NASA_FIRMS_MAP_KEY")
 NASA_FIRMS_SOURCE = os.getenv(
     "NASA_FIRMS_SOURCE",
-    "VIIRS_NOAA21_NRT",
+    "VIIRS_NOAA21_NRT", # Satellite source
 )
 NASA_FIRMS_DAY_RANGE = int(
-    os.getenv("NASA_FIRMS_DAY_RANGE", "5")
+    os.getenv("NASA_FIRMS_DAY_RANGE", "5") # Data of last 5 days
 )
 
 # Approximate bounding box covering Canada:
@@ -45,7 +44,12 @@ CANADA_BBOX = "-141,41,-52,84"
 # Canada geographic boundary
 # --------------------------------------------------
 
-@lru_cache(maxsize=1)
+# Cache it so only need to run the folowing once:
+# - reading the geojson file
+# - parsing the json
+# - search for Canada
+# - create shapely geometry
+@lru_cache(maxsize=1) 
 def get_canada_geometry():
     """
     Load Canada's geographic boundary from GeoJSON.
@@ -89,12 +93,13 @@ def filter_hotspots_to_canada(hotspots):
 
     filtered_hotspots = []
 
+    # Convert each hotspot into a geographical point
     for hotspot in hotspots:
         point = Point(
             hotspot.longitude,
             hotspot.latitude,
         )
-
+        # Check if the geographical point is within Canada
         if canada_geometry.covers(point):
             filtered_hotspots.append(hotspot)
 
@@ -160,7 +165,8 @@ def get_fire_hotspots() -> list[FireHotspot]:
             "NASA FIRMS returned an empty response body."
         )
 
-    reader = csv.DictReader(io.StringIO(csv_text))
+    # Convert CSV text to a list of dictionaries
+    reader = csv.DictReader(io.StringIO(csv_text)) 
 
     logger.info("NASA FIRMS CSV columns: %s", reader.fieldnames)
     
@@ -182,6 +188,7 @@ def get_fire_hotspots() -> list[FireHotspot]:
     for row in reader:
         total_rows += 1
 
+        # convert strings to floats and validate coordinates
         try:
             latitude = float(row["latitude"])
             longitude = float(row["longitude"])
@@ -293,12 +300,15 @@ def cluster_hotspots(
             for _, hotspot in dated_hotspots
         ])
 
+        # other clustering algorithms: k-means, hierarchical clustering, gaussian mixture etc
+        # DBSCAN is chosen because it can find clusters of arbitrary shape and does not require specifying the number of clusters in advance
         clustering = DBSCAN(
             eps=epsilon,
             min_samples=2,
-            metric="haversine",
+            metric="haversine", 
         )
 
+        # Execute ML algorithm to assign cluster labels to each observation
         labels = clustering.fit_predict(coordinates)
 
         # Collect observations belonging to each cluster.
@@ -351,5 +361,3 @@ def cluster_hotspots(
                 )
 
     return result
-
-

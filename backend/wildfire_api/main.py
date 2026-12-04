@@ -1,7 +1,4 @@
-
 from fastapi import FastAPI
-
-from backend.wildfire_api.api.routes import fires, health
 
 from backend.wildfire_api.api.routes import (
     fires,

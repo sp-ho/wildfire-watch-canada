@@ -1,4 +1,3 @@
-
 import streamlit as st
 import folium
 import json
@@ -395,7 +394,6 @@ legend_html = """
 m.get_root().html.add_child(
     folium.Element(legend_html)
 )
-
 
 
 # --------------------------------------------------

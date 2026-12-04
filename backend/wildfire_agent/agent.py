@@ -1,4 +1,3 @@
-
 from google.adk.agents import Agent
 
 from .prompts import WILDFIRE_AGENT_INSTRUCTION

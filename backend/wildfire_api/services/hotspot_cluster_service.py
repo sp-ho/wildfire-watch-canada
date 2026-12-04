@@ -1,4 +1,3 @@
-
 from collections import defaultdict
 
 from backend.wildfire_api.models.hotspot import FireHotspot

@@ -18,10 +18,13 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 ### 1. Wildfire Monitoring
 
-- Retrieves reported Canadian wildfire information from the Canadian Wildland Fire Information System (CWFIS).
-- Retrieves satellite-based fire observations from NASA FIRMS.
-- Focuses on Canadian geographic coverage.
-- Displays wildfire and satellite hotspot information on an interactive map.
+- Retrieves currently active Canadian wildfires from the Canadian Wildland Fire Information System (CWFIS) using the Web Feature Service (WFS).
+- Applies server-side temporal and fire-status filtering to exclude historical and inactive fire records.
+- Supports WFS pagination to retrieve matching records beyond the default request limit.
+- Uses national fire identifiers to prevent duplicate wildfire records.
+- Retrieves recent satellite-based fire observations from NASA FIRMS.
+- Applies geographic filtering to restrict satellite observations to Canadian boundaries.
+- Displays active wildfires and current-day satellite hotspot clusters on an interactive map.
 
 ### 2. Satellite Hotspot Clustering
 
@@ -32,24 +35,27 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 ### 3. Interactive Dashboard
 
-- Displays key monitoring metrics:
-  - Active fires
+- Displays three key monitoring metrics:
   - Satellite observations
   - Hotspot clusters
   - Largest hotspot cluster
-- Supports filtering hotspot clusters by acquisition date.
+- Supports filtering overview statistics by acquisition date within the available five-day observation window.
 - Supports filtering by minimum observations per cluster.
-- Displays the highest FRP among the filtered clusters.
+- Displays the highest Fire Radiative Power (FRP) among the filtered clusters.
 - Provides daily satellite hotspot trends.
-- Includes expandable tables for detailed wildfire and hotspot records.
+- Includes expandable tables for detailed wildfire records, satellite observations, and hotspot cluster summaries.
+- Uses independent Streamlit fragments to update filtered statistics without rerendering the wildfire map or AI assistant.
 
 ### 4. Interactive Wildfire Map
 
-- Displays CWFIS reported wildfires and NASA FIRMS hotspot clusters.
+- Displays currently active CWFIS reported wildfires.
+- Displays NASA FIRMS hotspot clusters acquired on the current UTC date.
+- Keeps map visualization independent of the historical overview filters.
 - Uses different marker styles to distinguish data sources.
 - Provides map tooltips and information about individual locations.
 - Supports map layer controls and a legend.
 - Uses marker sizing and styling to communicate hotspot cluster information.
+- Uses fragment-based rendering to reduce unnecessary map reloads and improve dashboard responsiveness.
 
 ### 5. Data Source Health and Refresh
 
@@ -66,66 +72,142 @@ The application uses **FastAPI** to provide wildfire data and analytics through 
 
 ## Architecture
 
-The application follows a simple frontend/backend architecture.
+The application follows a modular architecture that separates external data ingestion, geospatial processing, REST APIs, dashboard visualization, and agentic AI.
 
-```
+```mermaid
 flowchart TD
-    A["CWFIS Data Source"] --> C["FastAPI Backend"]
-    B["NASA FIRMS Data Source"] --> C
-    C --> D["Data Processing"]
-    D --> E["Hotspot Clustering"]
-    E --> F["REST API Endpoints"]
-    F --> G["Streamlit Dashboard"]
-    G --> H["Interactive Map"]
-    G --> I["Analytics and Filters"]
-    G --> J["Detailed Data Tables"]
-    G --> K["AI Assistant"]
-    K --> L["Google ADK Agent"]
+    A["CWFIS WFS / GeoJSON"] --> C["Active Fire Filtering"]
+    B["NASA FIRMS / CSV"] --> D["Geographic Filtering"]
+    D --> E["DBSCAN Clustering"]
+    C --> F["Dashboard Snapshot Cache"]
+    E --> F
+    F --> G["Analytics and Aggregation"]
+    F --> H["FastAPI REST API"]
+    G --> H
+    H --> I["Streamlit Dashboard"]
+    I --> J["Metrics Fragment"]
+    I --> K["Map Fragment"]
+    I --> L["Charts and Data Tables"]
+    I --> M["AI Assistant Fragment"]
+    M --> N["Google ADK Agent"]
+    N --> O["Gemini Model"]
+    N --> H
 ```
+
+Both the Streamlit frontend and the Google ADK agent consume the centralized FastAPI REST API, ensuring consistent data retrieval, processing, and caching.
+
+The application is containerized using Docker and deployed to Google Cloud Run.
 
 ### Technology Stack
 
-| Component             | Technology            |
-| --------------------- | --------------------- |
-| Backend API           | Python, FastAPI       |
-| Frontend              | Streamlit             |
-| Data processing       | Pandas                |
-| Hotspot clustering    | Scikit-learn (DBSCAN) |
-| Geospatial processing | Shapely               |
-| Interactive mapping   | Folium                |
-| Data visualization    | Plotly                |
-| AI assistant          | Google ADK            |
-| HTTP communication    | Requests              |
-| Testing               | Pytest                |
-| Data sources          | CWFIS, NASA FIRMS     |
+| Component | Technology |
+|---|---|
+| Programming language | Python |
+| Backend API | FastAPI, Uvicorn |
+| Data validation | Pydantic |
+| Frontend | Streamlit |
+| Data processing | Pandas, NumPy |
+| Machine learning | Scikit-learn (DBSCAN) |
+| Geospatial processing | Shapely |
+| Interactive mapping | Folium |
+| Data visualization | Plotly |
+| Agentic AI | Google ADK |
+| Large language model | Google Gemini |
+| HTTP communication | Requests |
+| Caching | Backend in-memory cache, Streamlit cache |
+| Performance optimization | Streamlit fragments |
+| Testing | Pytest |
+| Containerization | Docker |
+| Cloud deployment | Google Cloud Run |
+| Data sources | CWFIS, NASA FIRMS |
+| Data formats | GeoJSON, CSV, JSON |
+| Version control | Git, GitHub |
 
 ## Data Sources
 
 ### Canadian Wildland Fire Information System (CWFIS)
 
-Provides reported wildfire information for Canada, including fire locations and available fire attributes.
+CWFIS provides reported Canadian wildfire information,
+including fire locations, reporting agencies, fire sizes,
+and stages of control.
+
+- Interface: Web Feature Service (WFS 2.0.0)
+- Data format: GeoJSON
+- Geometry type: Point
+- Coordinate reference system: CRS:84
+- Coordinate order: Longitude, latitude
+- Layer: public:cwfif_national_activefires
+
+The source layer contains both current and historical
+wildfire records.
+
+To retrieve currently active wildfires, the application
+applies server-side filtering based on:
+
+- Record start timestamp
+- Record end timestamp
+- Stage of control status
+
+The supported active-fire status codes are:
+
+| Code | Description |
+|---|---|
+| OC | Out of Control |
+| BH | Being Held |
+| UC | Under Control |
+
+WFS pagination and national fire identifiers are used
+to retrieve matching records and prevent duplicate
+wildfire entries.
 
 ### NASA Fire Information for Resource Management System (FIRMS)
 
-Provides satellite-based fire observations.
+NASA FIRMS provides satellite-based thermal anomaly and active-fire observations.
 
-The application currently uses the `VIIRS_NOAA21_NRT` dataset and retrieves recent observations for Canadian geographic coverage.
+- Interface: NASA FIRMS Area API
+- Data format: CSV
+- Satellite product: VIIRS_NOAA21_NRT
+- Nominal spatial resolution: 375 meters
+- Default observation window: Five days
 
-**Fire Radiative Power (FRP)** is used as a measure of the radiant energy released by a detected fire. It is not the same as the physical area of a wildfire or a direct measure of its overall danger.
+Available observation attributes include:
+
+- Latitude and longitude
+- Acquisition date and time
+- Satellite and instrument
+- Detection confidence
+- Brightness temperature
+- Fire Radiative Power (FRP)
+- Daytime or nighttime observation
+
+The application initially retrieves observations within a Canadian bounding box and then applies polygon-based geographic filtering using Shapely.
+
+The dashboard map displays observations acquired on the current UTC date, while the overview statistics and historical trend chart use the available five-day dataset.
+
+Satellite observations are not necessarily independently confirmed wildfire incidents.
+
+FRP measures radiant energy release and should not be interpreted as wildfire area or overall wildfire danger.
 
 ## Project Structure
 
-The main application files are organized into backend and frontend components.
-
-```
+```text
 wildfire-watch-canada/
 │
 ├── backend/
-│   └── wildfire_api/
-│       ├── main.py
-│       ├── services/
-│       │   └── firms_service.py
-│       └── ...
+│   ├── wildfire_api/
+│   │   ├── main.py
+│   │   ├── models/
+│   │   │   └── fire.py
+│   │   └── services/
+│   │       ├── wildfire_service.py
+│   │       ├── firms_service.py
+│   │       ├── hotspot_cluster_service.py
+│   │       ├── dashboard_data_service.py
+│   │       └── analytics_service.py
+│   │
+│   └── wildfire_agent/
+│       ├── __init__.py
+│       └── agent.py
 │
 ├── frontend/
 │   └── streamlit_app/
@@ -138,17 +220,21 @@ wildfire-watch-canada/
 │
 ├── data/
 │   └── boundaries/
-│       └── canada_provinces_formatted.geojson
+│
+├── docs/
+│   └── img/
 │
 ├── tests/
-│
-├── .env
 ├── .gitignore
+├── .dockerignore
+├── Dockerfile
+├── start.sh
 ├── requirements.txt
 └── README.md
 ```
 
-*Note: This is a high-level project structure. Additional service, configuration, model, and test files may exist in the repository.*
+This is a high-level representation of the main application components. Additional configuration, routing, model, and test files may exist.
+
 
 ## Getting Started
 
@@ -193,17 +279,26 @@ pip install -r requirements.txt
 
 Create a `.env` file in the project root.
 
-Add the environment variables required by your backend data services and AI agent configuration.
+```env
+# CWFIS configuration
+CWFIS_WFS_URL=https://geoserver.cwfif.nrcan.gc.ca/geoserver/ows
+CWFIS_LAYER=public:cwfif_national_activefires
 
-The Streamlit frontend supports the following API URL setting:
+# NASA FIRMS configuration
+NASA_FIRMS_MAP_KEY=your_map_key
+NASA_FIRMS_SOURCE=VIIRS_NOAA21_NRT
+NASA_FIRMS_DAY_RANGE=5
 
-```
+# Backend API
 WILDFIRE_API_URL=http://localhost:8000
 ```
 
-The frontend defaults to `http://localhost:8000` when this variable is not set.
+Configure Google Cloud authentication and the environment
+variables required by the Google ADK agent.
 
-Do not commit API keys, credentials, or other secrets to GitHub.
+Do not commit API keys, credentials, or `.env` files
+containing secrets to GitHub.
+
 
 ### 5. Start the FastAPI Backend
 
@@ -241,6 +336,26 @@ http://localhost:8501
 
 Keep the backend and frontend running in separate terminals.
 
+### 7. Start the Google ADK Agent
+
+Open a third terminal, activate the virtual environment, and navigate to the backend directory.
+
+```bash
+cd backend
+adk web --host 127.0.0.1 --port 8001
+```
+
+The ADK development interface is available at:
+
+```text
+http://localhost:8001
+```
+
+The Streamlit AI assistant communicates with the ADK agent through its HTTP API.
+
+Keep the FastAPI backend, Streamlit frontend, and ADK agent running during local development.
+
+
 ## API Reference
 
 The FastAPI backend exposes the following application endpoints.
@@ -257,20 +372,41 @@ You can explore the API interactively through FastAPI Swagger UI at `/docs`.
 
 ## Hotspot Clustering
 
-NASA FIRMS provides individual satellite fire observations. Multiple observations can occur close to one another geographically.
+NASA FIRMS provides individual satellite-based thermal anomaly observations. Multiple observations can occur close to one another geographically.
 
-To make these observations easier to explore, the application uses **DBSCAN (Density-Based Spatial Clustering of Applications with Noise)**.
+The application uses DBSCAN (Density-Based Spatial Clustering of Applications with Noise) to aggregate nearby satellite observations.
 
-The clustering workflow:
+### Clustering Configuration
 
-1. Retrieves satellite observations from NASA FIRMS.
-2. Prepares geographic coordinates for processing.
-3. Groups nearby observations using DBSCAN.
-4. Aggregates observations into cluster summaries.
-5. Calculates cluster statistics, including observation count and FRP.
-6. Exposes the results through the FastAPI backend.
+| Parameter | Value |
+|---|---|
+| Algorithm | DBSCAN |
+| Distance metric | Haversine |
+| Neighborhood radius | 2 km |
+| Minimum samples | 2 |
+| Earth radius | 6,371 km |
+| Temporal grouping | Acquisition date |
+| Coordinate representation | Radians |
 
-This provides a more manageable view of satellite observations than displaying every individual detection.
+### Clustering Workflow
+
+1. Retrieve satellite observations from NASA FIRMS.
+2. Validate observation attributes and coordinates.
+3. Apply Canadian geographic boundary filtering.
+4. Group observations by acquisition date.
+5. Convert latitude and longitude into radians.
+6. Apply DBSCAN using Haversine distance.
+7. Preserve isolated observations as individual clusters.
+8. Calculate cluster centroids and observation counts.
+9. Calculate maximum and average FRP.
+10. Expose cluster summaries through FastAPI.
+
+Clustering is performed independently for each acquisition date to avoid merging observations from different days.
+
+DBSCAN is an unsupervised machine learning algorithm. It is used for spatial aggregation rather than wildfire
+occurrence prediction.
+
+A hotspot cluster does not necessarily represent a single confirmed wildfire incident.
 
 ## Data Flow
 
@@ -288,16 +424,52 @@ flowchart TD
 
 ## Caching and Data Refresh
 
-The Streamlit frontend uses `st.cache_data` to cache API responses for 60 seconds.
+The application implements two levels of caching.
 
-This helps reduce repeated requests when users interact with the dashboard.
+### Backend Caching
 
-The refresh control:
+- Uses an in-memory dashboard snapshot.
+- Default cache lifetime: 300 seconds.
+- Reuses processed wildfire records, satellite observations, and hotspot clusters across API requests.
+- Uses thread synchronization to reduce duplicate concurrent data retrieval and processing.
 
-1. Sends a POST request to `/api/v1/refresh/`.
+### Frontend Caching
+
+- Uses Streamlit st.cache_data.
+- Cache lifetime: 60 seconds.
+- Reduces repeated HTTP requests to the backend.
+
+### Manual Data Refresh
+
+1. Sends a POST request to /api/v1/refresh/.
 2. Triggers the backend data refresh workflow.
-3. Clears the relevant frontend API caches after a successful refresh.
-4. Allows the dashboard to retrieve updated data.
+3. Updates the backend dashboard snapshot.
+4. Clears the relevant frontend API caches.
+5. Allows subsequent requests to retrieve updated data.
+
+## Performance Optimization
+
+The application uses Streamlit fragments to isolate interactive dashboard components.
+
+### Independent Rendering Components
+
+| Fragment | Responsibility |
+|---|---|
+| render_metrics_fragment() | Date filters, minimum cluster size, KPI cards, and FRP |
+| render_map_fragment() | Interactive Folium wildfire map |
+| render_floating_ai_assistant() | AI assistant and conversation management |
+
+Changing a satellite observation filter reruns only the metrics fragment instead of the entire Streamlit application.
+
+This approach:
+
+- Reduces unnecessary map rendering.
+- Prevents map blinking during metric filter interactions.
+- Reduces unnecessary backend API requests.
+- Avoids rerendering unrelated dashboard components.
+- Improves dashboard responsiveness.
+
+Map rendering execution time is recorded through application logging.
 
 ## Automated Testing
 
@@ -315,31 +487,85 @@ Run the test suite from the project root:
 pytest -v
 ```
 
-**Latest recorded test result:** 15 tests passed.
+## Cloud Deployment
+
+Wildfire Watch Canada is containerized using Docker and deployed to Google Cloud Run.
+
+The current deployment runs three application components
+within a single container:
+
+| Component | Port | Accessibility |
+|---|---|---|
+| Streamlit | Cloud Run PORT | External |
+| FastAPI | 8000 | Internal |
+| Google ADK | 8001 | Internal |
+
+The container startup script initializes the FastAPI backend and Google ADK agent before launching Streamlit.
+
+Only the Streamlit application is exposed through the Cloud Run service endpoint.
+
+### Deployment Architecture
+
+```mermaid
+flowchart TD
+    A["User Browser"] --> B["Cloud Run Service"]
+    subgraph Container["Docker Container"]
+        B --> C["Streamlit Dashboard"]
+        C --> D["FastAPI :8000"]
+        C --> E["Google ADK :8001"]
+        E --> D
+    end
+    D --> F["CWFIS"]
+    D --> G["NASA FIRMS"]
+    E --> H["Gemini"]
+```
+
+The single-container deployment simplifies infrastructure management for the initial implementation.
+
+Future production-oriented improvements may include:
+
+- Independent backend and agent services.
+- Centralized distributed caching.
+- Secret Manager integration.
+- Automated CI/CD pipelines.
+- Independent service scaling.
+- Cloud Monitoring and alerting.
+
 
 ## Important Notes and Current Limitations
 
-- CWFIS reported active fires and NASA FIRMS satellite observations are different datasets. Their records should not be interpreted as one-to-one matches.
-- The date and minimum-cluster-size filters currently apply to NASA FIRMS hotspot clusters. CWFIS active-fire markers remain independent of these filters.
-- NASA FIRMS observations are satellite detections and should not automatically be interpreted as independently confirmed wildfire incidents.
+- CWFIS reported wildfires and NASA FIRMS satellite observations are different datasets and should not be interpreted as one-to-one matches.
+- CWFIS records are filtered to retrieve currently valid records with active stages of control.
+- The map displays satellite hotspot clusters acquired on the current UTC date.
+- The date and minimum cluster size filters apply only to overview statistics.
+- Historical charts and detailed records remain independent of the overview filters.
+- NASA FIRMS observations are not necessarily independently confirmed wildfire incidents.
 - FRP represents Fire Radiative Power, not wildfire area.
-- Data availability depends on the external data providers and their update schedules.
-- The AI assistant requires its associated ADK agent to be configured and accessible.
-- Email subscriptions and automated notifications are planned enhancements and are not currently implemented.
-- This project is intended for monitoring, learning, and data exploration. It is not an official emergency alerting or wildfire response system.
+- DBSCAN clusters represent spatial groupings of observations, not confirmed wildfire boundaries.
+- The current satellite dataset uses one satellite product.
+- Data availability depends on external providers and their update schedules.
+- Backend caching is local to each application instance.
+- The AI assistant requires a configured and accessible Google ADK agent.
+- Predictive wildfire risk modeling has not yet been implemented.
+- Email subscriptions and automated notifications are planned enhancements.
+- This project is intended for monitoring, research, learning, and data exploration. It is not an official emergency alerting or wildfire response system.
 
 ## Future Enhancements
 
-Potential next steps include:
-
-- Add an Angular frontend as an alternative to the Streamlit dashboard.
-- Improve map filtering and geographic exploration.
-- Add additional wildfire risk and environmental datasets.
-- Expand automated tests for frontend and end-to-end workflows.
-- Improve AI assistant responses with more structured wildfire context.
-- Add deployment automation and cloud hosting.
-- Add monitoring, logging, and performance measurements.
-- Implement an email notification system for newly detected CWFIS and NASA FIRMS records.
+- Develop an experimental machine learning-based wildfire occurrence forecasting module.
+- Integrate historical wildfire and satellite datasets.
+- Integrate historical weather and environmental data.
+- Explore forest age, vegetation type, soil moisture, and other environmental features.
+- Benchmark supervised machine learning models.
+- Evaluate model performance, calibration, and generalization across geographical regions.
+- Integrate explainable AI for model interpretation.
+- Explore Vertex AI for model training, evaluation, deployment, and monitoring.
+- Implement email subscriptions and notifications.
+- Support additional NASA FIRMS satellite products.
+- Expand automated tests and end-to-end testing.
+- Improve CI/CD and cloud deployment automation.
+- Introduce distributed caching and persistent storage.
+- Expand application monitoring and observability.
 
 ### Planned Enhancement: Email Notification System
 
